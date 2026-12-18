@@ -24,6 +24,12 @@ multiply the number of solves.
 * **Free-space pairwise space charge**: the GPT `spacecharge3Dclassic`
   electrostatic model, with the full N-body tangent and costate coupling.
   This is opt-in and limited to small ensembles (64 particles).
+* **Weak relativistic pairwise space charge**: `spacecharge3D` with its
+  velocity-dependent self-fields.  This is explicitly opt-in
+  (`features.weak_space_charge` / `--weak-space-charge`); the canonical gate
+  normally fails and must be disabled explicitly.  The ODE adjoint itself is
+  exact for the pairwise model, including source-position and source-momentum
+  coupling.
 * **Static field maps**: `map2D_B`, `map2D_E`, `map3D_B`, `map3D_E`, with
   differentiable field scale (`Bfac`/`Efac`) and local map translations
   (`dx`, `dy`, `dz`).  The map samples are fixed data.
@@ -37,8 +43,9 @@ multiply the number of solves.
   shell-style wildcards such as `quad*.G` or `*.G`.  A wildcard that matches
   nothing is an error.
 * **Configuration**: TOML file, environment overrides, and CLI flags.
-  Space-charge, field-map, and RF features are off by default so that an
-  ordinary deck cannot silently enter a model with different assumptions.
+  Strong space-charge, weak space-charge, field-map, and RF features are off
+  by default so that an ordinary deck cannot silently enter a model with
+  different assumptions.
 * **Product interface**: `python -m gpt_ad` / console script, forward/check/
   gradient/list-parameters commands, and a small Python API.
 * **Build reproducibility**: [gpt-ad/bootstrap_build.py](../gpt-ad/bootstrap_build.py)
@@ -53,27 +60,40 @@ The tests in [tests/run_validation.py](../tests/run_validation.py) check:
   `emittance_x`, and the known hard-edge/low-accuracy refusals;
 * free-space `spacecharge3Dclassic` with a 2-particle N-body Jacobian
   (the adjoint gradient agrees with a central difference to about 1e-4);
+* weak `spacecharge3D`, including the expected gate failure and an ODE
+  adjoint gradient checked against central differences;
 * `map2D_B`, `map2D_E`, `map3D_B`, and `map3D_E` gradients and the
   field-scale/translation derivatives;
-* fail-closed conversion for unsupported `spacecharge3D` and `map1D_B`;
+* fail-closed conversion for `map1D_B` and weak-3D opt-in enforcement;
 * selector wildcards and configuration parsing.
 
 [tests/run_rf_validation.py](../tests/run_rf_validation.py) additionally checks
 all ten analytic RF elements, their canonical gates, and their gradients
 against stock-GPT central differences.
 
+[tests/run_spacecharge3d_energy_spread.py](../tests/run_spacecharge3d_energy_spread.py)
+is the heavier energy-spread study for `spacecharge3D`,
+`spacecharge3Dtree`, and `spacecharge3Dmesh`; its data and curve are discussed
+in [space-charge.md](space-charge.md).
+
 ## Known limitations
 
 ### Model and element coverage
 
-* **Relativistic pairwise space charge** (`spacecharge3D`) is not enabled.
-  Its velocity-dependent magnetic self-field is not represented by the
-  current canonical-momentum transformation, so the gate cannot certify it.
-  Use `spacecharge3Dclassic` for the supported free-space electrostatic
-  model, or run stock GPT without AD for `spacecharge3D`.
+* **Relativistic pairwise space charge** (`spacecharge3D`) is **weak**
+  support: the canonical gate normally rejects it because the
+  velocity-dependent self-field is not represented by the canonical
+  momentum transformation.  With `--weak-space-charge --no-symplectic`, the
+  ODE adjoint is exact for the pairwise model and matches finite differences
+  to about `1e-5` relative in the study decks, but it carries no canonical
+  certificate and is not a general replacement for a validated gradient.
+  `spacecharge3Dmesh`/`spacecharge3Dtree` have no implemented adjoint because
+  their internal Poisson/Barnes-Hut solvers are not differentiated; only
+  finite-difference comparisons and a surrogate 3D-adjoint comparison are
+  reported.
 * `spacecharge3Dmesh`, `spacecharge3Dtree`, 2D space-charge models,
   `spacechargeP2Pgpu`, CSR, and all BEM/charge-solver elements are
-  **unsupported**.
+  **unsupported by the adjoint**.
 * Only **static** field maps are supported.  `map1D_*`, `map25D_*`,
   `map2Dr_*`, `map3D_V/TM/Ecomplex/Hcomplex`, and map data/grid
   differentiation are not implemented.  Map rotation parameters are not
@@ -141,10 +161,11 @@ against stock-GPT central differences.
 2. **Fast field evaluation for the adjoint** — cache/interpolate field values
    and derivatives along the stored trajectory, and benchmark against the
    current analytic evaluation.
-3. **Space-charge breadth** — a reliable `spacecharge3D` canonical treatment
-   or an explicit fail-closed statement per model; PIC/mesh adjoint only with
-   a defensible discretization/adjoint of the solver.  No CSR/BEM until the
-   corresponding solvers are part of the scope.
+3. **Space-charge breadth** — a canonical/Hamiltonian treatment of
+   relativistic pairwise space charge (the current path is explicitly
+   weak); true adjoints for the adaptive Poisson mesh and Barnes-Hut tree
+   only with a defensible discretization/adjoint of those solvers.  No
+   CSR/BEM until the corresponding solvers are part of the scope.
 4. **Field-map breadth** — `map1D_*`, rotations/ECS parameterization,
    potential-derived maps, and optional derivatives with respect to map
    samples/grid.  The current stage deliberately treats map samples as fixed.

@@ -1,0 +1,17 @@
+# WEAK, non-symplectic support for GPT's relativistic pairwise
+# spacecharge3D model.  The canonical gate will reject this transport;
+# the adjoint is still the exact ODE adjoint of the pairwise model, but it
+# is not certified as a canonical/Hamiltonian map.  Use:
+#
+#   python3 -m gpt_ad gradient examples/spacecharge3d_weak.in work_wsc \
+#       --metric rms_x --selectors quad1.G \
+#       --weak-space-charge --no-symplectic --tol 1e-5
+#
+accuracy(12,12);
+G0 = 1.1;
+setstartpar("beam", -1e-6, 0, -0.05, 0, 0, sqrt(G0^2-1), me, qe, 1);
+setstartpar("beam",  3e-6, 0, -0.05, 0, 0, sqrt(G0^2-1), me, qe, 1);
+setrmacrodist("beam", "u", 1e-12, 0);
+quadrupole("wcs","z",0.05, 0.1, 5.0, 0.5);
+spacecharge3D();
+tout(1e-9);

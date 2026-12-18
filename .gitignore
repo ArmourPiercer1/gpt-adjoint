@@ -8,6 +8,7 @@ __pycache__/
 tests/_work/
 tests/_bench/
 tests/_work_rf/
+tests/_work_sc3d_energy/
 work_*/
 examples/work_*/
 *.gdf

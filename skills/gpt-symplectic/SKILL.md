@@ -126,6 +126,11 @@ The adjoint workflow calls the same checker and returns
   variants, and particle-loss/scattering elements are rejected.  Field-map,
   RF, and space-charge gates may reject a model whose interpolated/truncated
   field is not Hamiltonian enough for the requested tolerance.
+- `spacecharge3D` is available only in weak mode (`--weak-space-charge`);
+  its pairwise velocity-dependent self-field is not covered by the current
+  canonical-momentum conversion.  The gate is expected to reject it.  Use
+  `--no-symplectic` only if you explicitly want the uncertified ODE adjoint,
+  and treat the result as a reference gradient.
 - The coupled N-body gate and the current canonical form assume a common
   particle mass (future work for mixed-species beams).
 - The GDF ensemble-fit check assumes a linear map over the sampled beam.

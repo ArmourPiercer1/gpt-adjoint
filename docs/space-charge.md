@@ -1,9 +1,17 @@
 # Free-space space-charge support
 
-This version adds an opt-in, exact-adjoint path for **GPT's
-`spacecharge3Dclassic` model**: free-space, non-relativistic, pairwise
-softened-Coulomb space charge.  It does **not** include CSR, BEM, image
-charges, or the relativistic `spacecharge3D` model.
+This document covers:
+
+* the exact-adjoint path for GPT's **`spacecharge3Dclassic`** model
+  (free-space, non-relativistic, pairwise softened-Coulomb space charge);
+* **weak, non-symplectic support** for GPT's relativistic pairwise
+  **`spacecharge3D`** model; and
+* the finite-difference study of **`spacecharge3Dtree`** and
+  **`spacecharge3Dmesh`**, for which no derivative of the internal
+  tree/Poisson solver is implemented.
+
+It does **not** include CSR, BEM, image charges, or a validated Hamiltonian
+canonical treatment of the relativistic pairwise self-field.
 
 ## What was added
 
@@ -22,6 +30,21 @@ charges, or the relativistic `spacecharge3D` model.
 The example is
 [examples/spacecharge_classic.in](../examples/spacecharge_classic.in); it uses
 two macro-particles through a fringe quadrupole with the metric `rms_x`.
+
+The weak relativistic path is separate:
+
+* `spacecharge3D` can be converted only with
+  `--weak-space-charge` / `features.weak_space_charge = true`.
+* Its canonical gate normally fails; the intended workflow explicitly uses
+  `--no-symplectic`.
+* It computes the exact ODE adjoint of the pairwise relativistic force,
+  including the dependence of the force on **source positions and source
+  momenta**.  It is not a frozen-field approximation.
+* The result is a **reference gradient only**.  It has no canonical
+  certificate and must not be presented as a Hamiltonian sensitivity.
+
+The weak example is
+[examples/spacecharge3d_weak.in](../examples/spacecharge3d_weak.in).
 
 ## Model and equations
 
@@ -72,17 +95,105 @@ The gradient source is still only the external field-element parameters;
 the charges, masses, multiplicities, and `r2` values are fixed model inputs
 in this version.  Gradient accumulation uses the full coupled costate.
 
-## Why `spacecharge3D` is not enabled
+## Weak support for `spacecharge3D`
 
 GPT's `spacecharge3D` adds a velocity-dependent magnetic self-field from each
 pair.  The current canonical-momentum transformation only includes the
-vector potential of the static field elements, and the gate cannot certify
-the resulting N-body map.  The converter therefore rejects `spacecharge3D`
-with an explicit message.  The stock GPT executable still runs that model
-normally for simulations that do not need gradients.
+vector potential of the static field elements, so the canonical gate cannot
+certify the resulting N-body map.  The weak path nevertheless integrates the
+ODE adjoint of the mechanical pairwise model.  For each pair and target it
+differentiates:
 
-`spacecharge3Dmesh`, `spacecharge3Dtree`, the 2D models, `spacechargeP2Pgpu`,
-CSR, and BEM are rejected as well.
+* the target-position dependence of `E` and `B`;
+* the source-position dependence (the negative of the target derivative);
+* the source-momentum dependence, including `G=sqrt(1+|p|^2)`, the
+  pair-wise Lorentz boost, and the `p x E'` magnetic field.
+
+The forward/adjoint controller adds these source-position and
+source-momentum blocks to the full `(6N)x(6N)` mechanics Jacobian.  The
+forward tangent is the derivative of the same model; the gate failure is a
+statement about the canonical/Hamiltonian diagnostic, not about the
+consistency of the ODE tangent and costate.
+
+Validation on the 2-particle example:
+
+* base final states match stock GPT;
+* the canonical gate fails at relative `4.58e-5` for the 2-particle case
+  (and about `5.1e-5` in the 64-particle study);
+* `d rms_x / d quad1.G` is `3.6755614545e-7` from the weak adjoint and
+  `3.6755080490e-7` from a central difference, a relative difference of
+  about `1.5e-5`.
+
+`spacecharge3Dmesh` and `spacecharge3Dtree` are different: their forces come
+from a Poisson solver or a Barnes-Hut tree, and differentiating those
+solvers (including adaptive meshing/grouping) is not implemented.  They are
+rejected by the AD converter; the next section reports finite-difference
+comparisons but does not claim a mesh/tree adjoint.
+
+## Energy-spread study
+
+The study setup is:
+
+* 64 macro-particles in a 4x4x4 grid, `n = 0.02`, metric `rms_x`;
+* a fringe quadrupole with `G = 5.0, b1 = 0.5`, `accuracy(12,12)`, final time
+  `1e-9` s;
+* a two-stream longitudinal momentum distribution `pz0 +/- dp`;
+* central differences of stock GPT with `dG = 0.005`;
+* `spacecharge3Dtree(0.5)`;
+* `spacecharge3Dmesh("MeshNtotal",21,21,21)`.
+
+The initial energy spread is reported as
+`sigma(G)/mean(G)` from the two initial `G` values.  The table gives relative
+gradient differences:
+
+| `sigma(G)/mean(G)` | weak 3D adjoint vs 3D FD | tree FD vs 3D FD | mesh FD vs 3D FD |
+|---:|---:|---:|---:|
+| 0.000% | `8.2e-6` | `2e-10` | `1.8e-3` |
+| 0.379% | `9.5e-7` | `1.5e-5` | `7.2e-2` |
+| 0.757% | `1.1e-5` | `5.9e-5` | `7.5e-2` |
+| 1.890% | `2.6e-6` | `3.7e-4` | `8.6e-2` |
+| 3.762% | `9.3e-7` | `1.5e-3` | `8.1e-2` |
+| 7.372% | `5.6e-6` | `5.7e-3` | `6.4e-2` |
+| 13.628% | `1.7e-5` | `1.9e-2` | `2.8e-2` |
+
+![Energy-spread comparison](spacecharge3d-energy-spread.svg)
+
+The raw values are in
+[spacecharge3d-energy-spread.csv](spacecharge3d-energy-spread.csv), and the
+reproduction script is
+[tests/run_spacecharge3d_energy_spread.py](../tests/run_spacecharge3d_energy_spread.py).
+
+Interpretation:
+
+* **`spacecharge3D`**: the weak ODE adjoint agrees with central differences
+  at roughly `1e-5` relative over the whole scan.  The error is essentially
+  independent of energy spread; it is a discretization/FD-reference effect,
+  not a growing Hamiltonian-model error.  This supports using it as an
+  explicitly weak reference gradient.
+  The canonical gate residual is about `5.1e-5` and varies only weakly with
+  energy spread, so the path remains conceptually non-symplectic even when
+  the gradient itself is smooth.
+* **`spacecharge3Dtree`**: the tree force uses a common bunch rest frame, and
+  the difference from the pairwise 3D gradient grows smoothly with energy
+  spread (from zero at zero spread to about 2% at 13.6%).  At small spread
+  (below roughly 1%) the discrepancy is small.  This is a **surrogate**
+  comparison: the 3D adjoint on a 3D trajectory approximates the tree
+  gradient, not the derivative of the Barnes-Hut force.  No true tree adjoint
+  is enabled.
+* **`spacecharge3Dmesh`**: the mesh gradient is not a smooth function of
+  energy spread at this particle count.  It already differs by `0.18%` at zero
+  spread, jumps to about `7%` at `0.38%` spread, and remains non-monotonic.
+  Increasing the mesh from `21^3` to `25^3`, or increasing `N` to 128/256, did
+  not remove this behavior in spot checks.  The exact cause was not isolated,
+  but the comparison is a finite-difference model difference that includes
+  PIC/adaptive-mesh discretization and longitudinal debunching, not a clean
+  rest-frame energy-spread trend.  Mesh is therefore **not** recommended for
+  weak-adjoint support at this scale.
+
+The tree/mesh columns are finite-difference **model differences**, not a true
+mesh/tree adjoint error.  Differentiating the adaptive Poisson solver or the
+Barnes-Hut tree would be required to make the same adjoint-vs-FD statement
+for those two models.
 
 ## Gate and limitations
 
@@ -95,7 +206,12 @@ CSR, and BEM are rejected as well.
   slice.  A particle that starts later or is removed gives a zero tangent row
   and will normally fail the gate.
 * `spacecharge3Dclassic` is electrostatic; it has no self-magnetic field.
-  The supported relativistic `spacecharge3D` path does not exist yet.
+  The relativistic `spacecharge3D` path carries a velocity-dependent
+  magnetic self-field and is available only as weak, non-symplectic support.
+* The weak 3D path does not include parameter derivatives of the space-charge
+  model itself (the model has no scalar field parameters); its gradient is
+  with respect to external field parameters.  As with the classic path, the
+  beam charge, mass, multiplicity, and Plummer radius are fixed inputs.
 * The number of GPT solves still does not depend on the number of selected
   field parameters.  The N-body tangent/costate work does grow with `N`.
 
@@ -108,6 +224,14 @@ difference of full GPT runs (`3.75647e-7`, about `6e-5` relative).  The
 gridless pure-SC tangent was also checked against a finite-difference N-body
 Jacobian; the difference was at the `2e-7` relative level.
 
+For the weak relativistic path, the 2-particle deck has a non-symplectic
+canonical residual of about `4.58e-5` at `accuracy(12,12)`.  Its weak ODE
+adjoint gives `d rms_x/d quad1.G = 3.6755614545e-7`, compared with
+`3.6755080490e-7` from a central difference.  The 64-particle energy-spread
+study above additionally checks the weak adjoint and the three model
+gradients over seven energy-spread points; `spacecharge3D` agrees with FD at
+the `1e-5` level throughout.
+
 ## Cost
 
 The forward gate stores the full `(6N)×(6N)` map (36N² values).  Each
@@ -115,4 +239,5 @@ right-hand side applies the coupled Jacobian to all columns; the adjoint
 applies the transpose to one costate vector per particle.  For large `N`
 the cost grows quickly, which is why the current cap is 64.  For realistic
 high-particle-count beams, use the stock GPT space-charge solvers without AD
-until a PIC/mesh adjoint is implemented.
+until a PIC/mesh adjoint is implemented.  The weak 3D path uses the same
+64-particle cap and the same dense N-body state representation.

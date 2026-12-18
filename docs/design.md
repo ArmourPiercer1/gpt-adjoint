@@ -228,9 +228,18 @@ term belongs to the source coordinate `i`.  Only external field-element
 parameters enter the gradient source.  The implementation is limited to 64
 particles because the full tangent map is dense in the particle index.
 
-`spacecharge3D` is *not* dualized: its velocity-dependent magnetic self-field
-would require a different canonical treatment.  `spacecharge3Dmesh/tree`,
-CSR, and BEM are outside the current model.
+`spacecharge3D` is available as a **weak, non-symplectic** path.  Its
+velocity-dependent magnetic self-field is not covered by the static-field
+canonical conversion, so the canonical gate normally fails.  The ODE adjoint
+is nevertheless exact for the mechanical pairwise force: it adds the full
+source-position and source-momentum derivative blocks (including the
+velocity-dependent Lorentz boost and `p x E'` magnetic term) to the N-body
+Jacobian.  The forward/adjoint driver requires explicit
+`features.weak_space_charge` and normally `--no-symplectic`.  The
+`spacecharge3Dmesh` Poisson solver and `spacecharge3Dtree` Barnes-Hut solver
+are not differentiated; only finite-difference model comparisons are
+reported in [space-charge.md](space-charge.md).  CSR and BEM remain outside
+the current model.
 
 ## 8. Static field-map extension
 

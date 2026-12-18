@@ -58,6 +58,14 @@ SPACE_CHARGE: dict[str, SupportedElement] = {
         "adspacecharge3Dclassic", (), "spacecharge"),
 }
 
+# Weak support: the relativistic pairwise model can be differentiated as an
+# ODE, but its canonical map is not symplectic and the gate will normally
+# reject it.  The user must explicitly opt in and normally disable the gate.
+SPACE_CHARGE_WEAK: dict[str, SupportedElement] = {
+    "spacecharge3D": SupportedElement(
+        "adspacecharge3D", (), "weak_spacecharge"),
+}
+
 # Analytic RF elements supported in the first RF pass.  Only scalar field
 # parameters are exposed; integer mode indices are fixed.  For cylindrical
 # TM modes the length L only affects the support boundary (the field is
@@ -279,6 +287,7 @@ def convert_deck(
     T: float | None = None,
     output_deck: str | Path | None = None,
     enable_space_charge: bool = False,
+    enable_weak_space_charge: bool = False,
     enable_field_maps: bool = False,
     enable_rf: bool = False,
 ) -> ConvertedDeck:
@@ -305,6 +314,8 @@ def convert_deck(
         active_supported.update(FIELD_MAPS)
     if enable_space_charge:
         active_supported.update(SPACE_CHARGE)
+    if enable_weak_space_charge:
+        active_supported.update(SPACE_CHARGE_WEAK)
     if enable_rf:
         active_supported.update(RF_SUPPORTED)
 
@@ -324,6 +335,16 @@ def convert_deck(
                     raise DeckConversionError(
                         "spacecharge3Dclassic precision options other than "
                         "DoublePrecision are not supported by the AD element")
+                edits.append((oparen + 1, cparen, f'"{label}"'))
+            elif kw in SPACE_CHARGE_WEAK:
+                # Drop the optional precision argument; the weak AD provider
+                # always uses double arithmetic.
+                raw_args = text[oparen + 1:cparen].strip()
+                if raw_args and raw_args.strip('"') not in {"DoublePrecision"}:
+                    raise DeckConversionError(
+                        "spacecharge3D precision options other than "
+                        "DoublePrecision are not supported by the weak AD "
+                        "provider")
                 edits.append((oparen + 1, cparen, f'"{label}"'))
             elif kw in FIELD_MAPS:
                 edits.append((cparen, cparen,
@@ -360,28 +381,24 @@ def convert_deck(
                 f"space charge '{kw}' requires features.space_charge=true "
                 "or --space-charge (experimental: free-space "
                 "spacecharge3Dclassic only)")
+        elif kw in SPACE_CHARGE_WEAK:
+            raise DeckConversionError(
+                f"space charge '{kw}' requires features.weak_space_charge=true "
+                "or --weak-space-charge; this is weak, non-symplectic support "
+                "and normally requires --no-symplectic")
         elif kw in RF_SUPPORTED:
             raise DeckConversionError(
                 f"analytic RF element '{kw}' requires features.rf=true "
                 "or --rf; the first RF pass supports cylindrical/rectangular "
                 "cavity modes and trwcell with scalar field parameters")
-        elif kw == "spacecharge3D":
-            raise DeckConversionError(
-                "spacecharge3D is not supported by the AD gate: its "
-                "relativistic pairwise self-field includes a velocity-"
-                "dependent magnetic self-field that is not represented by "
-                "the current canonical-momentum conversion. Use "
-                "spacecharge3Dclassic for the supported free-space "
-                "electrostatic model, or keep the stock GPT run for "
-                "spacecharge3D without AD")
         elif kw in UNSUPPORTED:
             raise DeckConversionError(
                 f"unsupported element '{kw}' for GPT AD; supported model "
                 "elements are quadrupole/solenoid/erect/ezgauss/bzgauss/"
                 "bzsolenoid/sextupole/magdipole/barmagnet, plus opt-in "
                 "map2D_B/E, map3D_B/E, analytic RF cavities/trwcell and "
-                "spacecharge3Dclassic; BEM, CSR, other space-charge models, "
-                "unsupported RF elements and particle-loss "
+                "spacecharge3Dclassic/weak spacecharge3D; BEM, CSR, other "
+                "space-charge models, unsupported RF elements and particle-loss "
                 "elements are rejected")
 
     if default_selectors:

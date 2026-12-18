@@ -13,6 +13,7 @@ tol = 1e-5
 
 [features]
 space_charge = false                 # experimental: spacecharge3Dclassic only
+weak_space_charge = false            # weak: non-symplectic spacecharge3D
 field_maps = false                   # experimental: static map2D/map3D elements
 rf = false                           # experimental: analytic RF cavities
 

@@ -18,9 +18,44 @@
 
 namespace {
 
-bool g_sc_active = false;
 int g_sc_count = 0;
 std::string g_sc_label;
+AdScModel g_sc_model = AdScModel::None;
+
+void ad_sc3d_fpr(double t, const double *x, double *p, void *info)
+{
+  (void)t; (void)x; (void)p; (void)info;
+  const int n = (int)pars.size();
+  for (int i = 0; i < n; ++i)
+  {
+    if (!pars[i].alive) continue;
+    double E[3] = {0,0,0}, B[3] = {0,0,0};
+    for (int j = 0; j < n; ++j)
+    {
+      if (j == i || !pars[j].alive) continue;
+      const double Q = pars[j].n * pars[j].q;
+      if (Q == 0.0) continue;
+      if (!(pars[j].r2 > 0.0))
+        gpterror("adspacecharge3D: particle Plummer radius must be positive");
+      const double d[3] = {
+        pars[i].Wr[0] - pars[j].Wr[0],
+        pars[i].Wr[1] - pars[j].Wr[1],
+        pars[i].Wr[2] - pars[j].Wr[2]
+      };
+      const double src_p[3] = {
+        pars[j].GBr[0], pars[j].GBr[1], pars[j].GBr[2]
+      };
+      double Ep[3], Bp[3];
+      ad_sc3d_pair_field(d, src_p, pars[j].G, Q, pars[j].r2, Ep, Bp);
+      for (int k = 0; k < 3; ++k) { E[k] += Ep[k]; B[k] += Bp[k]; }
+    }
+    for (int k = 0; k < 3; ++k)
+    {
+      pars[i].WE[k] += E[k];
+      pars[i].WB[k] += B[k];
+    }
+  }
+}
 
 void ad_sc_classic_fpr(double t, const double *x, double *p, void *info)
 {
@@ -84,12 +119,17 @@ void ad_sc_classic_fpr(double t, const double *x, double *p, void *info)
 
 bool ad_spacecharge_active()
 {
-  return g_sc_active;
+  return g_sc_model != AdScModel::None;
 }
 
 int ad_spacecharge_count()
 {
   return g_sc_count;
+}
+
+AdScModel ad_spacecharge_model()
+{
+  return g_sc_model;
 }
 
 void adspacecharge3Dclassic_init(gptinit *init)
@@ -99,9 +139,26 @@ void adspacecharge3Dclassic_init(gptinit *init)
   if (gptgetargnum(init) != 1)
     gpterror("Syntax: %s(label)\n", gptgetname(init));
   g_sc_label = gptgetargstring(init, 1);
-  g_sc_active = true;
+  g_sc_model = AdScModel::Classic;
   ++g_sc_count;
   gptverbose("adspacecharge3Dclassic: free-space pairwise electrostatic "
              "space charge '%s' (N-body adjoint mode)\n", g_sc_label.c_str());
   odeaddfprfunction(ODEFNC_USR, ad_sc_classic_fpr, nullptr);
+}
+
+void adspacecharge3D_init(gptinit *init)
+{
+  if (g_sc_count != 0)
+    gpterror("adspacecharge3D: only one space-charge element is supported");
+  if (gptgetargnum(init) != 1)
+    gpterror("Syntax: %s(label)\n", gptgetname(init));
+  g_sc_label = gptgetargstring(init, 1);
+  g_sc_model = AdScModel::Relativistic;
+  ++g_sc_count;
+  gptwarning("adspacecharge3D: WEAK non-symplectic space-charge gradient; "
+             "the canonical gate is not a validity proof for this model. "
+             "Use only as a reference gradient and disable the gate explicitly.");
+  gptverbose("adspacecharge3D: relativistic pairwise space charge '%s' "
+             "(WEAK non-symplectic adjoint mode)\n", g_sc_label.c_str());
+  odeaddfprfunction(ODEFNC_USR, ad_sc3d_fpr, nullptr);
 }

@@ -31,6 +31,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "features": {
         "space_charge": False,
+        "weak_space_charge": False,
         "field_maps": False,
         "rf": False,
     },
@@ -53,6 +54,7 @@ class Config:
     symplectic_enabled: bool = True
     symplectic_tol: float = 1e-5
     enable_space_charge: bool = False
+    enable_weak_space_charge: bool = False
     enable_field_maps: bool = False
     enable_rf: bool = False
     final_record_only: bool = True
@@ -90,6 +92,8 @@ def _from_mapping(data: dict[str, Any], source: str | None) -> Config:
         raise ConfigError("symplectic.enabled must be a boolean")
     if not isinstance(features["space_charge"], bool):
         raise ConfigError("features.space_charge must be a boolean")
+    if not isinstance(features["weak_space_charge"], bool):
+        raise ConfigError("features.weak_space_charge must be a boolean")
     if not isinstance(features["field_maps"], bool):
         raise ConfigError("features.field_maps must be a boolean")
     if not isinstance(features["rf"], bool):
@@ -106,6 +110,7 @@ def _from_mapping(data: dict[str, Any], source: str | None) -> Config:
         symplectic_enabled=sym["enabled"],
         symplectic_tol=float(sym["tol"]),
         enable_space_charge=features["space_charge"],
+        enable_weak_space_charge=features["weak_space_charge"],
         enable_field_maps=features["field_maps"],
         enable_rf=features["rf"],
         final_record_only=adjoint["final_record_only"],
@@ -162,6 +167,9 @@ def load_config(path: str | Path | None = None, *, use_default_file: bool = True
     v = _bool_env("GPT_AD_ENABLE_SPACE_CHARGE")
     if v is not None:
         overrides["enable_space_charge"] = v
+    v = _bool_env("GPT_AD_ENABLE_WEAK_SPACE_CHARGE")
+    if v is not None:
+        overrides["enable_weak_space_charge"] = v
     v = _bool_env("GPT_AD_ENABLE_FIELD_MAPS")
     if v is not None:
         overrides["enable_field_maps"] = v

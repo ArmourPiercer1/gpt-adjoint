@@ -56,6 +56,10 @@ extensions (all off by default) are:
 
 * `spacecharge3Dclassic` — free-space N-body electrostatic space charge with
   the full coupled adjoint, limited to 64 particles (`--space-charge`);
+* `spacecharge3D` — weak, explicitly non-symplectic relativistic pairwise
+  space charge (`--weak-space-charge`); use `--no-symplectic`, and treat the
+  gradient as a reference.  The ODE adjoint is exact for the pairwise model,
+  but the canonical gate normally rejects the transport;
 * `map2D_B/E`, `map3D_B/E` — static field maps with fixed map data, treating
   `Bfac`/`Efac`, `dx`, `dy`, `dz` as differentiable (`--field-maps`).
 * Analytic time-dependent RF elements (`--rf`): `TM010cylcavity`,
@@ -65,7 +69,7 @@ extensions (all off by default) are:
   stored base time; the canonical gate uses a time-dependent vector potential.
 
 General element positions/orientations, initial-distribution parameters,
-`spacecharge3D` (relativistic pairwise), `spacecharge3Dmesh/tree`, 1D maps,
+`spacecharge3Dmesh/tree`, 1D maps,
 numerical RF maps (`map*_TM`, complex maps), the remaining RF variants
 (`trwlinac`, `trwlinbm`, `GLmm`, undulators, `wakefield`), BEM/CSR, and
 particle-loss/scattering elements remain unsupported; the converter fails
@@ -193,6 +197,10 @@ The project was checked against GPT's own base map and central differences
 - Free-space space charge (`spacecharge3Dclassic`, 2 particles): the full
   12×12 gate passed at relative `5.4e-8`; `d rms_x/dG` was
   `3.7567e-7`, matching a central difference.
+- Weak `spacecharge3D` (2 particles): the gate fails as expected
+  (relative ~`4.6e-5`); the weak ODE adjoint `d rms_x/dG = 3.67556e-7`
+  agrees with a central difference to about `1.5e-5` relative.  The
+  energy-spread study is in `docs/space-charge.md`.
 - `map3D_B` linear quadrupole: `d mean_x/dBfac = 5.1247e-3`,
   `d mean_x/ddx = -3.7021`; 2D magnetic/electric maps also pass.
 - All ten supported analytic RF elements pass their gates, and their

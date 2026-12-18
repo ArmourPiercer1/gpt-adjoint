@@ -140,6 +140,7 @@ def run_forward(
         deck, mode="forward", traj=traj_name, state=state_name,
         selectors=selectors, output_deck=workdir / "ad_forward.in",
         enable_space_charge=config.enable_space_charge,
+        enable_weak_space_charge=config.enable_weak_space_charge,
         enable_field_maps=config.enable_field_maps,
         enable_rf=config.enable_rf)
     _copy_map_assets(converted, deck.parent, workdir)
@@ -197,6 +198,7 @@ def check_symplectic(
         deck, mode="forward", traj="ad_check_traj.bin",
         state="ad_check_state.bin", selectors=[], output_deck=workdir / "ad_check.in",
         enable_space_charge=config.enable_space_charge,
+        enable_weak_space_charge=config.enable_weak_space_charge,
         enable_field_maps=config.enable_field_maps,
         enable_rf=config.enable_rf)
     _copy_map_assets(converted_check, deck.parent, workdir)
@@ -283,6 +285,7 @@ def gradient(
         selectors=names, T=forward.T,
         output_deck=workdir / "ad_adjoint.in",
         enable_space_charge=config.enable_space_charge,
+        enable_weak_space_charge=config.enable_weak_space_charge,
         enable_field_maps=config.enable_field_maps,
         enable_rf=config.enable_rf)
 

@@ -121,6 +121,30 @@ def main() -> int:
               relerr(r.gradients["quad1.G"], 3.756703466277896e-7) < 1e-4,
               f"got {r.gradients['quad1.G']:.12g}")
 
+    # 8b. Weak, explicitly non-symplectic relativistic pairwise space charge.
+    weak_deck = WORK / "spacecharge3d_weak.in"
+    weak_deck.write_text(
+        'accuracy(12,12);\n'
+        'G0 = 1.1;\n'
+        'setstartpar("beam", -1e-6, 0, -0.05, 0, 0, sqrt(G0^2-1), me, qe, 1);\n'
+        'setstartpar("beam",  3e-6, 0, -0.05, 0, 0, sqrt(G0^2-1), me, qe, 1);\n'
+        'setrmacrodist("beam", "u", 1e-12, 0);\n'
+        'quadrupole("wcs","z",0.05, 0.1, 5.0, 0.5);\n'
+        'spacecharge3D();\n'
+        'tout(1e-9);\n')
+    weak_cfg = Config(enable_weak_space_charge=True, symplectic_enabled=False)
+    r = gradient(weak_deck, WORK / "spacecharge3d_weak", "rms_x",
+                 selectors=["quad1.G"], config=weak_cfg)
+    check("weak spacecharge3D available", r.available, r.reason or "")
+    if r.gradients:
+        check("weak spacecharge3D d rms_x/dG",
+              relerr(r.gradients["quad1.G"], 3.675561454499144e-7) < 1e-4,
+              f"got {r.gradients['quad1.G']:.12g}")
+    if r.forward is not None:
+        rep = r.forward.symplectic()
+        check("weak spacecharge3D gate fails as expected", not rep.ok,
+              f"relative={rep.relative:.3g}")
+
     # 9. Static 3D field map: field scale and translation parameters.
     fm_cfg = Config(enable_field_maps=True)
     r = gradient(ROOT / "examples" / "fieldmap3d.in",
@@ -165,9 +189,10 @@ def main() -> int:
         'tout(1e-12);\n')
     try:
         convert_deck(bad_sc, enable_space_charge=True)
-        check("spacecharge3D rejected", False, "no error")
+        check("spacecharge3D weak opt-in required", False, "no error")
     except DeckConversionError as exc:
-        check("spacecharge3D rejected", "spacecharge3D" in str(exc),
+        check("spacecharge3D weak opt-in required",
+              "weak_space_charge" in str(exc),
               str(exc))
     bad_map = WORK / "bad_map1d.in"
     bad_map.write_text(

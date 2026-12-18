@@ -38,6 +38,9 @@ def _add_common(p, *, selectors: bool = False, tol: bool = False,
         p.add_argument("--space-charge", action=argparse.BooleanOptionalAction,
                        default=None,
                        help="enable experimental spacecharge3Dclassic support")
+        p.add_argument("--weak-space-charge", action=argparse.BooleanOptionalAction,
+                       default=None,
+                       help="enable weak non-symplectic spacecharge3D support")
         p.add_argument("--field-maps", action=argparse.BooleanOptionalAction,
                        default=None,
                        help="enable experimental map2D/map3D support")
@@ -61,6 +64,8 @@ def _config_from_cli(ns) -> Config:
         updates["threads"] = ns.threads
     if getattr(ns, "space_charge", None) is not None:
         updates["enable_space_charge"] = ns.space_charge
+    if getattr(ns, "weak_space_charge", None) is not None:
+        updates["enable_weak_space_charge"] = ns.weak_space_charge
     if getattr(ns, "field_maps", None) is not None:
         updates["enable_field_maps"] = ns.field_maps
     if getattr(ns, "rf", None) is not None:
@@ -136,6 +141,7 @@ def main(argv=None) -> int:
                 traj=ns.traj, state=ns.state, seed=ns.seed, grad=ns.grad,
                 output_deck=ns.out,
                 enable_space_charge=cfg.enable_space_charge,
+                enable_weak_space_charge=cfg.enable_weak_space_charge,
                 enable_field_maps=cfg.enable_field_maps,
                 enable_rf=cfg.enable_rf)
             _json_dump({
@@ -172,6 +178,7 @@ def main(argv=None) -> int:
             r = convert_deck(
                 ns.deck, mode="forward", selectors=selectors,
                 enable_space_charge=cfg.enable_space_charge,
+                enable_weak_space_charge=cfg.enable_weak_space_charge,
                 enable_field_maps=cfg.enable_field_maps,
                 enable_rf=cfg.enable_rf)
             _json_dump({

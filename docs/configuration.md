@@ -25,6 +25,7 @@ See [gpt-ad.toml.example](../gpt-ad.toml.example) for a documented template.
 | `symplectic.enabled` | `true` | run the canonical gate before the adjoint |
 | `symplectic.tol` | `1e-5` | relative Frobenius tolerance of `M^T Ω M - Ω` |
 | `features.space_charge` | `false` | enable the experimental `spacecharge3Dclassic` path |
+| `features.weak_space_charge` | `false` | enable the weak, non-symplectic `spacecharge3D` path |
 | `features.field_maps` | `false` | enable the experimental `map2D_B/E`, `map3D_B/E` paths |
 | `features.rf` | `false` | enable the experimental analytic RF elements |
 | `adjoint.final_record_only` | `true` | Python reads only the last trajectory record for the terminal seed |
@@ -34,6 +35,7 @@ Environment overrides:
 
 * `GPT_AD_EXE`
 * `GPT_AD_ENABLE_SPACE_CHARGE=1|0`
+* `GPT_AD_ENABLE_WEAK_SPACE_CHARGE=1|0`
 * `GPT_AD_ENABLE_FIELD_MAPS=1|0`
 * `GPT_AD_ENABLE_RF=1|0`
 * `GPT_AD_SYMPLECTIC=1|0`
@@ -41,8 +43,9 @@ Environment overrides:
 * `GPT_AD_THREADS`
 
 The feature opt-ins are deliberately off by default.  A deck containing
-`spacecharge3Dclassic` or a field map is rejected with a clear message until
-the corresponding switch is enabled.
+`spacecharge3Dclassic`, weak `spacecharge3D`, an analytic RF element, or a
+supported field map is rejected with a clear message until the corresponding
+switch is enabled.
 
 Example:
 
@@ -109,6 +112,11 @@ python -m gpt_ad list-parameters examples/fieldmap3d.in --field-maps
 
 * Space charge: use `spacecharge3Dclassic` in the source deck and enable
   `--space-charge` / `features.space_charge = true`.  See
+  [space-charge.md](space-charge.md).
+* Weak space charge: use `spacecharge3D` and enable `--weak-space-charge` /
+  `features.weak_space_charge = true`.  This path is **not** certified by
+  the canonical gate; normally combine it with `--no-symplectic`.  It is a
+  reference gradient, not a Hamiltonian sensitivity guarantee.  See
   [space-charge.md](space-charge.md).
 * Field maps: use `map2D_B/E` or `map3D_B/E` and enable `--field-maps` /
   `features.field_maps = true`.  Relative GDF paths are copied beside the

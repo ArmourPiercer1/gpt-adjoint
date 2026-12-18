@@ -67,6 +67,11 @@ python3 -m gpt_ad gradient examples/spacecharge_classic.in work_sc \
 # Opt-in analytic RF cavity
 python3 -m gpt_ad gradient examples/rf_tm010.in work_rf \
     --metric mean_z --selectors tm010cyl1.A --rf --tol 1e-5
+
+# WEAK, explicitly non-symplectic spacecharge3D gradient
+python3 -m gpt_ad gradient examples/spacecharge3d_weak.in work_wsc \
+    --metric rms_x --selectors quad1.G \
+    --weak-space-charge --no-symplectic --tol 1e-5
 ```
 
 Output is JSON; a successful result contains the gradient dictionary,
@@ -127,6 +132,9 @@ Important switches:
 
 * `features.space_charge` / `--space-charge` — enable the experimental
   `spacecharge3Dclassic` N-body path.
+* `features.weak_space_charge` / `--weak-space-charge` — enable the weak,
+  non-symplectic `spacecharge3D` path; normally combine with
+  `--no-symplectic`.
 * `features.field_maps` / `--field-maps` — enable fixed-data
   `map2D_B/E`/`map3D_B/E`.
 * `features.rf` / `--rf` — enable the supported analytic RF elements.
@@ -194,11 +202,17 @@ costate coupling, up to **64 particles**.  The forward gate holds the complete
 `(6N)×(6N)` canonical map.  This is enabled with `--space-charge` and is
 described in [docs/space-charge.md](docs/space-charge.md).
 
-Not supported: `spacecharge3D` (the relativistic pairwise model has a
-velocity-dependent magnetic self-field not represented by the current
-canonical transformation), `spacecharge3Dmesh`, `spacecharge3Dtree`, the 2D
-models, CSR, and BEM.  The stock GPT executable still runs those models
-normally for simulations that do not need gradients.
+`spacecharge3D` (relativistic pairwise) is available only as **weak support**
+(`--weak-space-charge`): its force depends on source velocity, so the
+canonical gate will normally reject the map.  The weak mode still integrates
+the exact ODE adjoint of the pairwise model, including source-position and
+source-momentum coupling; use `--no-symplectic` and treat the result as a
+reference gradient.  The energy-spread study in
+[docs/space-charge.md](docs/space-charge.md) compares its gradient against
+central differences.  A true adjoint for `spacecharge3Dmesh` and
+`spacecharge3Dtree` would require differentiating the Poisson/tree solvers;
+these are not enabled, but the same document reports their finite-difference
+comparison curves.  The 2D models, CSR, and BEM remain unsupported.
 
 ### Static field maps
 
@@ -323,12 +337,14 @@ verification.
 | `examples/solenoid.in` | `mean_x` vs `solenoid1.I` | `2.278374083e-8` | `2.278370504e-8` |
 | `examples/quad_beam.in` (accuracy 10) | `emittance_x` vs `quad1.G` | `-5.135603152e-12` | `-5.127693418e-12` |
 | `examples/spacecharge_classic.in` | `rms_x` vs `quad1.G` | `3.756703466e-7` | `3.7565e-7` |
+| `examples/spacecharge3d_weak.in` | `rms_x` vs `quad1.G` | `3.67556e-7` | `3.67551e-7` |
 | `examples/fieldmap3d.in` | `mean_x` vs `map3d1.Bfac` | `0.005124710137` | checked |
 | `examples/fieldmap3d.in` | `mean_x` vs `map3d1.dx` | `-3.702145703` | checked (shifted map) |
 | `examples/rf_tm010.in` | `mean_z` vs `tm010cyl1.A` | `-2.93249e-10` | `-2.93078e-10` |
 
 The suite also checks the low-accuracy/hard-edge refusals, the 2D magnetic and
-electric maps, unsupported `spacecharge3D`/`map1D_B` fail-closed conversion,
+electric maps, weak-3D opt-in and expected gate failure, unsupported
+`map1D_B` fail-closed conversion,
 and selector wildcards.  See [docs/status.md](docs/status.md) for the current
 coverage and limitations.
 
@@ -401,6 +417,8 @@ thread scaling, and memory tables are in
   negative example; the gate rejects it.
 * [examples/spacecharge_classic.in](examples/spacecharge_classic.in) —
   opt-in N-body free-space space charge.
+* [examples/spacecharge3d_weak.in](examples/spacecharge3d_weak.in) —
+  weak, non-symplectic relativistic pairwise `spacecharge3D`.
 * [examples/fieldmap3d.in](examples/fieldmap3d.in),
   [examples/fieldmap3d_e.in](examples/fieldmap3d_e.in),
   [examples/fieldmap2d.in](examples/fieldmap2d.in),
@@ -419,6 +437,8 @@ README.md                         this file
 docs/status.md                    current state, limits, and roadmap
 docs/configuration.md             TOML/env/CLI switches and selectors
 docs/space-charge.md              N-body free-space space-charge method
+docs/spacecharge3d-energy-spread.svg  energy-spread comparison curve
+docs/spacecharge3d-energy-spread.csv  energy-spread study raw values
 docs/field-maps.md                stage-1 static map support
 docs/rf-fields.md                 analytic time-dependent RF support and limits
 docs/literature-review.md         related-work survey around the target paper
@@ -433,6 +453,7 @@ skills/gpt-ad/                    DSH/Claude-style skill for the module
 skills/gpt-symplectic/            DSH/Claude-style skill for the checker
 tests/run_validation.py           end-to-end validation
 tests/run_rf_validation.py        analytic RF element validation
+tests/run_spacecharge3d_energy_spread.py  heavy space-charge study
 tests/benchmark.py                wall-time benchmark
 ```
 

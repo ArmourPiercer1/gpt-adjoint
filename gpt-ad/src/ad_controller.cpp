@@ -650,6 +650,40 @@ static bool ad_state_at_prepared(const ADController *c, const ADInterp &ip,
   return true;
 }
 
+// Pair derivatives for spacecharge3D.  Fpos/Fmom are the momentum-force
+// derivatives of the target wrt the source position/momentum, in the form
+// dF_target_momentum[a]/d(source[b]).
+static void ad_sc3d_pair_matrices(const double pt[3], double Gt,
+                                  double qt, double mt,
+                                  const double d[3], const double ps[3],
+                                  double Gs, double Qs, double eps2,
+                                  AdSc3dPairDerivs &pd,
+                                  double Fpos[3][3], double Fmom[3][3])
+{
+  ad_sc3d_pair_derivs(d, ps, Gs, Qs, eps2, pd);
+  for (int b = 0; b < 3; ++b)
+  {
+    double dEpos[3] = {
+      -pd.dEdd[0][b], -pd.dEdd[1][b], -pd.dEdd[2][b]
+    };
+    double dBpos[3] = {
+      -pd.dBdd[0][b], -pd.dBdd[1][b], -pd.dBdd[2][b]
+    };
+    double dF[6];
+    ad_force_param_derivative(pt, Gt, qt, mt, dEpos, dBpos, dF);
+    for (int a = 0; a < 3; ++a) Fpos[a][b] = dF[3 + a];
+
+    double dEmom[3] = {
+      pd.dEdp[0][b], pd.dEdp[1][b], pd.dEdp[2][b]
+    };
+    double dBmom[3] = {
+      pd.dBdp[0][b], pd.dBdp[1][b], pd.dBdp[2][b]
+    };
+    ad_force_param_derivative(pt, Gt, qt, mt, dEmom, dBmom, dF);
+    for (int a = 0; a < 3; ++a) Fmom[a][b] = dF[3 + a];
+  }
+}
+
 static void ad_init_forward(ADController *c, struct odeinfo *oi, double t)
 {
   c->traj_fp = std::fopen(c->traj_path.c_str(), "wb");
@@ -839,6 +873,7 @@ static void ad_forward_fpr(double t, const double *x, double *p,
   {
     const int N = c->npar;
     const int ncols = c->ncols;
+    const bool sc3d = ad_spacecharge_model() == AdScModel::Relativistic;
 #ifdef AD_OMP_FORWARD
 #pragma omp parallel for schedule(static) num_threads(gptCPUs) if(gptCPUs>1 && N>8)
 #endif
@@ -862,6 +897,31 @@ static void ad_forward_fpr(double t, const double *x, double *p,
       for (ADProvider *pr : ad_provider_list())
         ad_accumulate_spatial(pr, i, dEdr, dBdr);
 
+      if (sc3d)
+      {
+        for (int j = 0; j < N; ++j)
+        {
+          if (j == i || !pars[j].alive) continue;
+          const double Qj = pars[j].n * pars[j].q;
+          if (Qj == 0.0) continue;
+          const double *zj = x + pars[j].odeoff;
+          const double ps[3] = {zj[3], zj[4], zj[5]};
+          const double Gs = std::sqrt(1.0 + ps[0]*ps[0] +
+                                           ps[1]*ps[1] + ps[2]*ps[2]);
+          const double d[3] = {
+            z[0] - zj[0], z[1] - zj[1], z[2] - zj[2]
+          };
+          AdSc3dPairDerivs pd;
+          ad_sc3d_pair_derivs(d, ps, Gs, Qj, pars[j].r2, pd);
+          for (int a = 0; a < 3; ++a)
+            for (int b = 0; b < 3; ++b)
+            {
+              dEdr[a][b] += pd.dEdd[a][b];
+              dBdr[a][b] += pd.dBdd[a][b];
+            }
+        }
+      }
+
       double J[6][6];
       // pars[i].WE/WB contain the total force (the classic space-charge
       // element adds only an electric field).  E itself does not appear in
@@ -870,19 +930,22 @@ static void ad_forward_fpr(double t, const double *x, double *p,
       ad_force_jacobian(pvec, G, pars[i].q, pars[i].m,
                         pars[i].WE, pars[i].WB, dEdr, dBdr, J);
       const double Ci = ad_sc_target_coeff(i);
-      for (int j = 0; j < N; ++j)
+      if (!sc3d)
       {
-        if (j == i || !ad_sc_source_valid(j)) continue;
-        const double *zj = x + pars[j].odeoff;
-        const double d[3] = {
-          z[0] - zj[0], z[1] - zj[1], z[2] - zj[2]
-        };
-        double K[3][3];
-        ad_sc_pair_k(d, pars[j].r2, K);
-        const double fac = Ci * ad_sc_source_charge(j);
-        for (int a = 0; a < 3; ++a)
-          for (int b = 0; b < 3; ++b)
-            J[3 + a][b] += fac * K[a][b];
+        for (int j = 0; j < N; ++j)
+        {
+          if (j == i || !ad_sc_source_valid(j)) continue;
+          const double *zj = x + pars[j].odeoff;
+          const double d[3] = {
+            z[0] - zj[0], z[1] - zj[1], z[2] - zj[2]
+          };
+          double K[3][3];
+          ad_sc_pair_k(d, pars[j].r2, K);
+          const double fac = Ci * ad_sc_source_charge(j);
+          for (int a = 0; a < 3; ++a)
+            for (int b = 0; b < 3; ++b)
+              J[3 + a][b] += fac * K[a][b];
+        }
       }
 
       // Diagonal block first.
@@ -903,19 +966,43 @@ static void ad_forward_fpr(double t, const double *x, double *p,
         const double d[3] = {
           z[0] - zj[0], z[1] - zj[1], z[2] - zj[2]
         };
-        double K[3][3];
-        ad_sc_pair_k(d, pars[j].r2, K);
-        const double fac = -Ci * ad_sc_source_charge(j);
         const int base_j = c->offset_state + j * ncols * 6;
-        for (int col = 0; col < ncols; ++col)
+        if (sc3d)
         {
-          const double *vj = x + base_j + col * 6;
-          double *out = p + base_i + col * 6;
-          for (int a = 0; a < 3; ++a)
+          const double ps[3] = {zj[3], zj[4], zj[5]};
+          const double Gs = std::sqrt(1.0 + ps[0]*ps[0] +
+                                           ps[1]*ps[1] + ps[2]*ps[2]);
+          const double Qj = pars[j].n * pars[j].q;
+          AdSc3dPairDerivs pd;
+          double Fpos[3][3], Fmom[3][3];
+          ad_sc3d_pair_matrices(pvec, G, pars[i].q, pars[i].m,
+                                d, ps, Gs, Qj, pars[j].r2,
+                                pd, Fpos, Fmom);
+          for (int col = 0; col < ncols; ++col)
           {
-            double s = 0.0;
-            for (int b = 0; b < 3; ++b) s += K[a][b] * vj[b];
-            out[3 + a] += fac * s;
+            const double *vj = x + base_j + col * 6;
+            double *out = p + base_i + col * 6;
+            for (int a = 0; a < 3; ++a)
+              for (int b = 0; b < 3; ++b)
+                out[3 + a] += Fpos[a][b] * vj[b]
+                              + Fmom[a][b] * vj[3 + b];
+          }
+        }
+        else
+        {
+          double K[3][3];
+          ad_sc_pair_k(d, pars[j].r2, K);
+          const double fac = -Ci * ad_sc_source_charge(j);
+          for (int col = 0; col < ncols; ++col)
+          {
+            const double *vj = x + base_j + col * 6;
+            double *out = p + base_i + col * 6;
+            for (int a = 0; a < 3; ++a)
+            {
+              double s = 0.0;
+              for (int b = 0; b < 3; ++b) s += K[a][b] * vj[b];
+              out[3 + a] += fac * s;
+            }
           }
         }
       }
@@ -970,6 +1057,7 @@ static void ad_adjoint_fpr_coupled(double t, const double *x, double *p,
   const int N = c->npar;
   const int ncols = c->ncols;
   (void)ncols;
+  const bool sc3d = ad_spacecharge_model() == AdScModel::Relativistic;
 
   // Interpolate the base state of every particle once.  The N-body costate
   // coupling needs all partners at the same time.
@@ -1043,6 +1131,38 @@ static void ad_adjoint_fpr_coupled(double t, const double *x, double *p,
         }
       }
 
+      if (sc3d)
+      {
+        for (int k = 0; k < N; ++k)
+        {
+          if (k == i || !c->zalive[(size_t)k]) continue;
+          const int pk = c->adj_par_idx[k];
+          if (pk < 0) continue;
+          const double Qk = pars[pk].n * pars[pk].q;
+          if (Qk == 0.0) continue;
+          const double *zk = &c->zbase[(size_t)k * 6];
+          const double ps[3] = {zk[3], zk[4], zk[5]};
+          const double Gs = std::sqrt(1.0 + ps[0]*ps[0] +
+                                           ps[1]*ps[1] + ps[2]*ps[2]);
+          const double d[3] = {
+            zi[0] - zk[0], zi[1] - zk[1], zi[2] - zk[2]
+          };
+          AdSc3dPairDerivs pd;
+          ad_sc3d_pair_derivs(d, ps, Gs, Qk, pars[pk].r2, pd);
+          for (int cc = 0; cc < 3; ++cc)
+          {
+            Ew[cc] += pd.E[cc];
+            Bw[cc] += pd.B[cc];
+          }
+          for (int a = 0; a < 3; ++a)
+            for (int b = 0; b < 3; ++b)
+            {
+              dEdr_w[a][b] += pd.dEdd[a][b];
+              dBdr_w[a][b] += pd.dBdd[a][b];
+            }
+        }
+      }
+
       double J[6][6];
       ad_force_jacobian(pvec, G, c->qpar[i], c->mpar[i],
                         Ew, Bw, dEdr_w, dBdr_w, J);
@@ -1050,23 +1170,26 @@ static void ad_adjoint_fpr_coupled(double t, const double *x, double *p,
       // Diagonal space-charge coupling: dF_i/dr_i.
       const int pi = c->adj_par_idx[i];
       const double Ci = c->qpar[i] / (c->mpar[i] * gpt_c) * ad_sc_ffac();
-      for (int k = 0; k < N; ++k)
+      if (!sc3d)
       {
-        if (k == i || !c->zalive[(size_t)k]) continue;
-        const int pk = c->adj_par_idx[k];
-        if (pk < 0) continue;
-        const double Qk = pars[pk].n * pars[pk].q;
-        if (Qk == 0.0) continue;
-        const double *zk = &c->zbase[(size_t)k * 6];
-        const double d[3] = {
-          zi[0] - zk[0], zi[1] - zk[1], zi[2] - zk[2]
-        };
-        double K[3][3];
-        ad_sc_pair_k(d, pars[pk].r2, K);
-        const double fac = Ci * Qk;
-        for (int a = 0; a < 3; ++a)
-          for (int b = 0; b < 3; ++b)
-            J[3 + a][b] += fac * K[a][b];
+        for (int k = 0; k < N; ++k)
+        {
+          if (k == i || !c->zalive[(size_t)k]) continue;
+          const int pk = c->adj_par_idx[k];
+          if (pk < 0) continue;
+          const double Qk = pars[pk].n * pars[pk].q;
+          if (Qk == 0.0) continue;
+          const double *zk = &c->zbase[(size_t)k * 6];
+          const double d[3] = {
+            zi[0] - zk[0], zi[1] - zk[1], zi[2] - zk[2]
+          };
+          double K[3][3];
+          ad_sc_pair_k(d, pars[pk].r2, K);
+          const double fac = Ci * Qk;
+          for (int a = 0; a < 3; ++a)
+            for (int b = 0; b < 3; ++b)
+              J[3 + a][b] += fac * K[a][b];
+        }
       }
 
       double dlam[6];
@@ -1079,26 +1202,65 @@ static void ad_adjoint_fpr_coupled(double t, const double *x, double *p,
       const double eps_i = (pi >= 0) ? pars[pi].r2 : 0.0;
       if (Qi != 0.0)
       {
-        for (int j = 0; j < N; ++j)
+        if (sc3d)
         {
-          if (j == i || !c->zalive[(size_t)j]) continue;
-          const double Cj = c->qpar[j] / (c->mpar[j] * gpt_c) * ad_sc_ffac();
-          if (Cj == 0.0) continue;
-          const double *zj = &c->zbase[(size_t)j * 6];
-          const double d[3] = {
-            zi[0] - zj[0], zi[1] - zj[1], zi[2] - zj[2]
-          };
-          double K[3][3];
-          ad_sc_pair_k(d, eps_i, K);
-          double lamj[6];
-          for (int k = 0; k < 6; ++k)
-            lamj[k] = x[c->offset_costate + j * 6 + k];
-          const double fac = -Cj * Qi;
-          for (int a = 0; a < 3; ++a)
+          const double psrc[3] = {zi[3], zi[4], zi[5]};
+          const double Gsrc = std::sqrt(1.0 + psrc[0]*psrc[0] +
+                                             psrc[1]*psrc[1] + psrc[2]*psrc[2]);
+          for (int j = 0; j < N; ++j)
           {
-            double s = 0.0;
-            for (int b = 0; b < 3; ++b) s += K[a][b] * lamj[3 + b];
-            dlam[a] += fac * s;
+            if (j == i || !c->zalive[(size_t)j]) continue;
+            const double *zj = &c->zbase[(size_t)j * 6];
+            const double pt[3] = {zj[3], zj[4], zj[5]};
+            const double Gt = std::sqrt(1.0 + pt[0]*pt[0] +
+                                             pt[1]*pt[1] + pt[2]*pt[2]);
+            const double d[3] = {
+              zj[0] - zi[0], zj[1] - zi[1], zj[2] - zi[2]
+            };
+            AdSc3dPairDerivs pd;
+            double Fpos[3][3], Fmom[3][3];
+            ad_sc3d_pair_matrices(pt, Gt, c->qpar[j], c->mpar[j],
+                                  d, psrc, Gsrc, Qi, eps_i,
+                                  pd, Fpos, Fmom);
+            double lamj[6];
+            for (int k = 0; k < 6; ++k)
+              lamj[k] = x[c->offset_costate + j * 6 + k];
+            for (int b = 0; b < 3; ++b)
+            {
+              double spos = 0.0, smom = 0.0;
+              for (int a = 0; a < 3; ++a)
+              {
+                spos += Fpos[a][b] * lamj[3 + a];
+                smom += Fmom[a][b] * lamj[3 + a];
+              }
+              dlam[b] += spos;
+              dlam[3 + b] += smom;
+            }
+          }
+        }
+        else
+        {
+          for (int j = 0; j < N; ++j)
+          {
+            if (j == i || !c->zalive[(size_t)j]) continue;
+            const double Cj = c->qpar[j] / (c->mpar[j] * gpt_c) * ad_sc_ffac();
+            if (Cj == 0.0) continue;
+            const double *zj = &c->zbase[(size_t)j * 6];
+            const double d[3] = {
+              zi[0] - zj[0], zi[1] - zj[1], zi[2] - zj[2]
+            };
+            double K[3][3];
+            ad_sc_pair_k(d, eps_i, K);
+            double lamj[6];
+            for (int k = 0; k < 6; ++k)
+              lamj[k] = x[c->offset_costate + j * 6 + k];
+            const double fac = -Cj * Qi;
+            for (int a = 0; a < 3; ++a)
+            {
+              double s = 0.0;
+              for (int b = 0; b < 3; ++b) s += K[a][b] * lamj[3 + b];
+              dlam[a] += fac * s;
+            }
           }
         }
       }
