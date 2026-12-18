@@ -1,0 +1,6 @@
+# Analytic TE011 cylindrical cavity with a magnetic field on the beam path.
+accuracy(12,12);
+G0 = 1.1;
+setstartpar("beam", 1e-3, 0, -0.01, 0, 0, sqrt(G0^2-1));
+TE011cylcavity("wcs","I", 0.2, 0.05, 0.1, 0.0);
+tout(1e-10);

@@ -114,4 +114,10 @@ Validation results (full details in
 * time-dependent maps and map-driven RF/space-charge coupling;
 * automatic re-gridding or divergence correction of a map.
 
+In particular, the numerical RF map family (`map*_TM`, complex E/H maps,
+and their harmonic phase/frequency arguments) is outside this stage.  The
+present map provider is static and treats the GDF samples as fixed data;
+analytic time-dependent RF elements are handled separately in
+[rf-fields.md](rf-fields.md).
+
 These are listed in [status.md](status.md) as future work.

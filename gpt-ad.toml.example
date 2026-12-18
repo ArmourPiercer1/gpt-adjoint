@@ -14,6 +14,7 @@ tol = 1e-5
 [features]
 space_charge = false                 # experimental: spacecharge3Dclassic only
 field_maps = false                   # experimental: static map2D/map3D elements
+rf = false                           # experimental: analytic RF cavities
 
 [adjoint]
 final_record_only = true             # Python driver reads only the last frame

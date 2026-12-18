@@ -158,9 +158,10 @@ The `ad` controller:
 
 * Supported field elements: quadrupole, solenoid, erect, ezgauss, bzgauss,
   bzsolenoid, sextupole, magdipole, barmagnet.  Opt-in additions are
-  `spacecharge3Dclassic` and the fixed-data `map2D_B/E`/`map3D_B/E` elements.
-  Other field/dynamics elements, including BEM, CSR, other space-charge
-  models, RF, and particle-loss/scattering, are rejected.
+  `spacecharge3Dclassic`, the fixed-data `map2D_B/E`/`map3D_B/E` elements,
+  and the analytic RF elements described in Section 9.  Other field/dynamics
+  elements, including BEM, CSR, other space-charge models, numerical RF maps,
+  and particle-loss/scattering, are rejected.
 * Only scalar input-function parameters are differentiated.  General element
   positions, orientations, and ECS transforms are not; field-map local
   translations and field scales are the stage-1 exception.  Initial
@@ -168,8 +169,9 @@ The `ad` controller:
 * Output is a scalar-metric gradient.  A full Jacobian for many metrics would
   require one adjoint seed/solve per metric (or a vectorized costate), not a
   change to the parameter scaling.
-* Static fields only.  Time-dependent RF and time-dependent parameter
-  derivatives are future work.
+* The base elements are static.  Time-dependent analytic RF fields are an
+  opt-in extension (Section 9); time-dependent maps and numerical RF maps
+  remain future work.
 * Piecewise-constant (hard-edge) fields have a discontinuous derivative at
   their faces.  The v1 tangent ODE uses the smooth field derivatives and does
   not include the delta-function jump; the symplectic gate therefore rejects
@@ -255,3 +257,32 @@ different directory.
 
 The detailed behavior, examples, and current omissions are in
 [field-maps.md](field-maps.md) and [space-charge.md](space-charge.md).
+
+## 9. Time-dependent analytic RF extension
+
+The RF pass keeps the same state/costate equations but lets every provider
+depend on the simulation time.  The element callback evaluates `E(r,t)` and
+`B(r,t)`; the parameter derivatives are held at fixed `t`.  The forward
+tangent uses the field Jacobian at the current stage time, and the adjoint
+re-evaluates the provider at `tbase = T - t`.
+
+For the canonical gate, the magnetic vector potential is time dependent:
+
+```
+P(r,t) = GB + (q/(m c)) A(r,t).
+```
+
+The Poincare-gauge construction uses B at the initial or final time.  For a
+time-dependent Hamiltonian the flow in `(r,P)` is still symplectic at fixed
+initial and final times, so the existing `M^T Ω M - Ω` test remains the
+correct numerical diagnostic.  The parameter source for the gradient is
+again `λ · ∂F/∂theta`; no `∂F/∂t` term appears because the parameter
+derivative is taken at fixed time.
+
+The ten implemented elements cover cylindrical pillbox/TM/TE modes,
+Gaussian-profile modes, rectangular modes, and one travelling-wave cell.
+The field expressions are the stock GPT formulas; a larger first-order
+dual number carries the extra scalar parameter directions (five for
+rectangular modes, four for most others).  Logical mode indices remain
+fixed.  Hard cavity faces are not differentiable and are left to the gate
+to reject if crossed.  Numerical harmonic RF maps are not part of this pass.

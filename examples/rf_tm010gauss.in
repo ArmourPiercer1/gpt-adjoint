@@ -1,0 +1,6 @@
+# Gaussian-profile TM010 cavity with fringe-like axial falloff.
+accuracy(12,12);
+G0 = 1.1;
+setstartpar("beam", 0, 0, -0.01, 0, 0, sqrt(G0^2-1));
+TM010gauss("wcs","I", 1e6, 0.02, 0.0, 1e9);
+tout(1e-10);

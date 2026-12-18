@@ -27,6 +27,8 @@ cl /nologo /c /TP /MD /O2 /openmp /DNDEBUG /D_CONSOLE /D_CRT_SECURE_NO_WARNINGS 
 if errorlevel 1 exit /b 15
 cl /nologo /c /TP /MD /O2 /DNDEBUG /D_CONSOLE /D_CRT_SECURE_NO_WARNINGS /I"%B%kernel" /Fo"%B%ad_maps.obj" "%S%\ad_maps.cpp"
 if errorlevel 1 exit /b 16
-link /nologo /largeaddressaware /DELAYLOAD:OpenCL.dll /nodefaultlib:vcomp libiomp5md.lib /libpath:"%B%intel" /ignore:4099 /OUT:"%B%bin\gpt_ad.exe" "%B%kernel\gps.obj" "%B%ad_elements.obj" "%B%ad_controller.obj" "%B%ad_spacecharge.obj" "%B%ad_maps.obj" "%B%kernel\gptelems.lib" "%B%kernel\kernel.lib" "%B%kernel\gdf.lib" "%B%kernel\Utils.lib"
+cl /nologo /c /TP /MD /O2 /DNDEBUG /D_CONSOLE /D_CRT_SECURE_NO_WARNINGS /I"%B%kernel" /Fo"%B%ad_rf.obj" "%S%\ad_rf.cpp"
+if errorlevel 1 exit /b 17
+link /nologo /largeaddressaware /DELAYLOAD:OpenCL.dll /nodefaultlib:vcomp libiomp5md.lib /libpath:"%B%intel" /ignore:4099 /OUT:"%B%bin\gpt_ad.exe" "%B%kernel\gps.obj" "%B%ad_elements.obj" "%B%ad_controller.obj" "%B%ad_spacecharge.obj" "%B%ad_maps.obj" "%B%ad_rf.obj" "%B%kernel\gptelems.lib" "%B%kernel\kernel.lib" "%B%kernel\gdf.lib" "%B%kernel\Utils.lib"
 if errorlevel 1 exit /b 14
 echo BUILD_OK

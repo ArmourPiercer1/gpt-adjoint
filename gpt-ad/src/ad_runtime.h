@@ -10,8 +10,10 @@
 #include "ad_jet.h"
 
 // Maximum number of scalar input parameters per field element that can carry
-// derivatives.  The four directions cover all elements implemented in v1.
-#define AD_MAX_LOCAL_PARAMS 4
+// derivatives.  Four cover the original analytic elements; rectangular RF
+// cavities expose five (a,b,L,const,phi), and the limit leaves room for one
+// more without changing the provider interface.
+#define AD_MAX_LOCAL_PARAMS 6
 
 static inline double ad_val(double x) { return x; }
 static inline double ad_val(const ad::Jet &x) { return x.v; }

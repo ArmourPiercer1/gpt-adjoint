@@ -26,6 +26,7 @@ See [gpt-ad.toml.example](../gpt-ad.toml.example) for a documented template.
 | `symplectic.tol` | `1e-5` | relative Frobenius tolerance of `M^T Ω M - Ω` |
 | `features.space_charge` | `false` | enable the experimental `spacecharge3Dclassic` path |
 | `features.field_maps` | `false` | enable the experimental `map2D_B/E`, `map3D_B/E` paths |
+| `features.rf` | `false` | enable the experimental analytic RF elements |
 | `adjoint.final_record_only` | `true` | Python reads only the last trajectory record for the terminal seed |
 | `selectors.parameters` | `[]` | default selector list; empty means all differentiable parameters |
 
@@ -34,6 +35,7 @@ Environment overrides:
 * `GPT_AD_EXE`
 * `GPT_AD_ENABLE_SPACE_CHARGE=1|0`
 * `GPT_AD_ENABLE_FIELD_MAPS=1|0`
+* `GPT_AD_ENABLE_RF=1|0`
 * `GPT_AD_SYMPLECTIC=1|0`
 * `GPT_AD_SYMPLECTIC_TOL`
 * `GPT_AD_THREADS`
@@ -111,6 +113,9 @@ python -m gpt_ad list-parameters examples/fieldmap3d.in --field-maps
 * Field maps: use `map2D_B/E` or `map3D_B/E` and enable `--field-maps` /
   `features.field_maps = true`.  Relative GDF paths are copied beside the
   generated work deck.  See [field-maps.md](field-maps.md).
+* Analytic RF: use a supported `TM*`, `TE*`, or `trwcell` element and enable
+  `--rf` / `features.rf = true`.  See [rf-fields.md](rf-fields.md).  Numerical
+  RF maps are not enabled by this switch.
 
 ## Threads and memory
 

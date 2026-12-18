@@ -120,3 +120,14 @@ and compilation changed.
   The 2,000/20,000 A/B data above were collected with temporary Windows
   psutil helpers that are not part of the repository; the method is recorded
   here.
+
+## Analytic RF notes
+
+The RF validation decks are small (one particle, one cavity element) and are
+used to check correctness, not large-beam throughput.  RF elements use a
+larger first-order dual number than the static elements because rectangular
+cavities expose five scalar parameters, so their per-evaluation arithmetic is
+heavier.  The time-dependent adjoint uses the same controller and trajectory
+format as the static cases.  No large-ensemble RF performance claim is made
+here; benchmark a production RF deck with `tests/benchmark.py`-style timing
+before sizing a run.

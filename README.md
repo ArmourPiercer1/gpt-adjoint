@@ -30,13 +30,15 @@ realized as the standard continuous adjoint of the GPT particle ODE.  The
 paper's electrode-boundary/coil-current sensitivity formula (its Eq. 6) is not
 implemented; this version differentiates selected scalar input-function
 parameters of supported field elements, plus the field-scale and local
-translation parameters of static field maps.
+translation parameters of static field maps and the scalar amplitude, phase,
+frequency, and geometry parameters of supported analytic RF elements.
 
 **Status and limits:** [docs/status.md](docs/status.md) is the authoritative
 list of what is implemented, what is deliberately unsupported, and the future
 plan.  [docs/configuration.md](docs/configuration.md),
 [docs/space-charge.md](docs/space-charge.md), and
-[docs/field-maps.md](docs/field-maps.md) cover the opt-in features.
+[docs/field-maps.md](docs/field-maps.md), plus
+[docs/rf-fields.md](docs/rf-fields.md) cover the opt-in features.
 
 ## Quick start
 
@@ -61,6 +63,10 @@ python3 -m gpt_ad list-parameters examples/fieldmap3d.in --field-maps
 # Opt-in free-space N-body space charge
 python3 -m gpt_ad gradient examples/spacecharge_classic.in work_sc \
     --metric rms_x --selectors quad1.G --space-charge --tol 1e-5
+
+# Opt-in analytic RF cavity
+python3 -m gpt_ad gradient examples/rf_tm010.in work_rf \
+    --metric mean_z --selectors tm010cyl1.A --rf --tol 1e-5
 ```
 
 Output is JSON; a successful result contains the gradient dictionary,
@@ -84,6 +90,11 @@ else:
 cfg = Config(enable_field_maps=True, threads=8,
              default_selectors=["map3d1.Bfac", "map3d1.dx"])
 r = gradient("examples/fieldmap3d.in", "work_map", "mean_x", config=cfg)
+
+# Analytic RF is another explicit opt-in
+cfg = Config(enable_rf=True)
+r = gradient("examples/rf_tm010.in", "work_rf", "mean_z",
+             selectors=["tm010cyl1.A"], config=cfg)
 ```
 
 The caller's data-processing script supplies the metric's terminal derivative
@@ -118,6 +129,7 @@ Important switches:
   `spacecharge3Dclassic` N-body path.
 * `features.field_maps` / `--field-maps` — enable fixed-data
   `map2D_B/E`/`map3D_B/E`.
+* `features.rf` / `--rf` — enable the supported analytic RF elements.
 * `symplectic.enabled`, `symplectic.tol` — gate control (disabling the gate is
   not recommended).
 * `backend.threads` — 0 lets GPT/OpenMP choose; a positive value caps both.
@@ -208,6 +220,34 @@ rejected.  The feature is enabled with `--field-maps`; details, examples, and
 current omissions (no 1D maps, rotations, or derivative w.r.t. grid samples)
 are in [docs/field-maps.md](docs/field-maps.md).
 
+### Analytic RF fields
+
+The first RF pass supports time-dependent analytic GPT cavity elements:
+
+| GPT element | differentiable parameters |
+|---|---|
+| `TM010cylcavity`, `TM110cylcavity` | `R`, `A`, `phi` |
+| `TE011cylcavity` | `L`, `R`, `A`, `phi` |
+| `TM010gauss`, `TE011gauss`, `TE110gauss`, `TM110gauss` | `A`, `sigma`, `phi`, `omega` |
+| `TMrectcavity`, `TErectcavity` | `a`, `b`, `L`, `const`, `phi` |
+| `trwcell` | `Ezef`, `phi`, `w`, `L` |
+
+The RF provider uses the time argument already present in the field interface,
+the adjoint evaluates the same field at the stored base time, and the
+canonical gate uses a time-dependent Poincare-gauge vector potential.  The
+hard cavity faces are still discontinuous; keep the beam inside or use the
+Gaussian-profile modes.  Enabled with `--rf`; see
+[docs/rf-fields.md](docs/rf-fields.md).
+
+The validation probes for axial-field modes use a small transverse offset;
+an exactly on-axis probe can show the same pre-existing Poincare-gauge
+tangent residual as the static `bzgauss` path.
+
+Numerical RF maps (`map1D_TM`, `map25D_TM`, `map3D_TM`, complex maps, ...)
+and the remaining RF variants (`trwlinac`, `trwlinbm`, `GLmm`, undulators,
+`wakefield`) are **not** supported yet.  The current static map support is
+not a harmonic RF map implementation.
+
 ## The canonical-momentum detail (important)
 
 GPT tracks the **mechanical** normalized momentum `GB = gamma*beta`, not the
@@ -285,11 +325,16 @@ verification.
 | `examples/spacecharge_classic.in` | `rms_x` vs `quad1.G` | `3.756703466e-7` | `3.7565e-7` |
 | `examples/fieldmap3d.in` | `mean_x` vs `map3d1.Bfac` | `0.005124710137` | checked |
 | `examples/fieldmap3d.in` | `mean_x` vs `map3d1.dx` | `-3.702145703` | checked (shifted map) |
+| `examples/rf_tm010.in` | `mean_z` vs `tm010cyl1.A` | `-2.93249e-10` | `-2.93078e-10` |
 
 The suite also checks the low-accuracy/hard-edge refusals, the 2D magnetic and
 electric maps, unsupported `spacecharge3D`/`map1D_B` fail-closed conversion,
 and selector wildcards.  See [docs/status.md](docs/status.md) for the current
 coverage and limitations.
+
+[tests/run_rf_validation.py](tests/run_rf_validation.py) validates all ten
+supported RF elements, their gates, and their gradients against stock-GPT
+central differences.
 
 ## Build
 
@@ -360,6 +405,10 @@ thread scaling, and memory tables are in
   [examples/fieldmap3d_e.in](examples/fieldmap3d_e.in),
   [examples/fieldmap2d.in](examples/fieldmap2d.in),
   [examples/fieldmap2d_e.in](examples/fieldmap2d_e.in) — static field maps.
+* [examples/rf_tm010.in](examples/rf_tm010.in),
+  [examples/rf_te011.in](examples/rf_te011.in),
+  [examples/rf_tm010gauss.in](examples/rf_tm010gauss.in) — analytic RF
+  cavity examples.
 * [examples/custom_metric.py](examples/custom_metric.py) — caller-owned
   terminal-gradient callback.
 
@@ -371,6 +420,7 @@ docs/status.md                    current state, limits, and roadmap
 docs/configuration.md             TOML/env/CLI switches and selectors
 docs/space-charge.md              N-body free-space space-charge method
 docs/field-maps.md                stage-1 static map support
+docs/rf-fields.md                 analytic time-dependent RF support and limits
 docs/literature-review.md         related-work survey around the target paper
 docs/design.md                    adjoint/canonical-transformation design
 docs/performance.md               measured CPU/memory, A/B and scaling
@@ -382,6 +432,7 @@ examples/                         reproducible decks and field maps
 skills/gpt-ad/                    DSH/Claude-style skill for the module
 skills/gpt-symplectic/            DSH/Claude-style skill for the checker
 tests/run_validation.py           end-to-end validation
+tests/run_rf_validation.py        analytic RF element validation
 tests/benchmark.py                wall-time benchmark
 ```
 

@@ -13,3 +13,13 @@ admap2D_B	AD/admap2D_B
 admap2D_E	AD/admap2D_E
 admap3D_B	AD/admap3D_B
 admap3D_E	AD/admap3D_E
+adTM010cylcavity	AD/adTM010cylcavity
+adTE011cylcavity	AD/adTE011cylcavity
+adTM110cylcavity	AD/adTM110cylcavity
+adTM010gauss	AD/adTM010gauss
+adTE011gauss	AD/adTE011gauss
+adTE110gauss	AD/adTE110gauss
+adTM110gauss	AD/adTM110gauss
+adTErectcavity	AD/adTErectcavity
+adTMrectcavity	AD/adTMrectcavity
+adtrwcell	AD/adtrwcell

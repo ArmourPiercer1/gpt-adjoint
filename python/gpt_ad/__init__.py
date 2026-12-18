@@ -6,8 +6,8 @@ from .api import (
 )
 from .config import Config, ConfigError, load_config
 from .deck import (
-    ConvertedDeck, DeckConversionError, FIELD_MAPS, SPACE_CHARGE, SUPPORTED,
-    convert_deck, expand_selectors,
+    ConvertedDeck, DeckConversionError, FIELD_MAPS, RF_SUPPORTED,
+    SPACE_CHARGE, SUPPORTED, convert_deck, expand_selectors,
 )
 from .io import (
     Trajectory, read_gradient, read_state_jacobian, read_trajectory, write_seed,
@@ -21,7 +21,8 @@ __all__ = [
     "AdjointResult", "ForwardResult", "GptRunError", "check_symplectic",
     "gradient", "run_forward", "Config", "ConfigError", "load_config",
     "ConvertedDeck", "DeckConversionError", "SUPPORTED", "FIELD_MAPS",
-    "SPACE_CHARGE", "convert_deck", "expand_selectors", "Trajectory", "read_gradient",
+    "SPACE_CHARGE", "RF_SUPPORTED", "convert_deck", "expand_selectors",
+    "Trajectory", "read_gradient",
     "read_state_jacobian", "read_trajectory", "write_seed", "SymplecticReport",
     "check_from_arrays", "check_jacobian_file", "check_matrices",
     "check_gdf_time_slices", "fit_linear_map", "metrics_for_matrix",

@@ -30,6 +30,13 @@ canonical variables, using the Poincare gauge
 `A(r)=int_0^1 lambda B(lambda r) x r dlambda` for the supported static
 magnetic elements.  Electric-only fields have `A=0`.
 
+For the opt-in analytic RF elements the magnetic field is time dependent, so
+the same Poincare gauge is evaluated at `tstart` and at the final time:
+`P(r,t) = GB + (q/(m c)) A(r,t)`.  The flow of a time-dependent Hamiltonian is
+still symplectic at fixed initial/final times; the gate uses the same
+`M^T Omega M - Omega` residual.  The RF provider is evaluated at the current
+stage time in forward tangents and at the stored base time in the adjoint.
+
 ## Check an AD-supported deck (tangent method, recommended)
 
 ```bash
@@ -113,11 +120,12 @@ The adjoint workflow calls the same checker and returns
 ## Limits
 
 - The tangent check uses the AD-enabled field elements, plus the opt-in
-  `spacecharge3Dclassic` and static `map2D/3D` field-map paths.  BEM/CSR,
-  other space-charge models, 1D maps, RF cavities, and particle-loss/
-  scattering elements are rejected.  Field-map and space-charge gates may
-  reject a model whose interpolated/truncated field is not Hamiltonian enough
-  for the requested tolerance.
+  `spacecharge3Dclassic`, static `map2D/3D` field-map paths, and the ten
+  supported analytic RF elements (`TM*`, `TE*`, and `trwcell`).  BEM/CSR,
+  other space-charge models, 1D maps, numerical RF maps, the remaining RF
+  variants, and particle-loss/scattering elements are rejected.  Field-map,
+  RF, and space-charge gates may reject a model whose interpolated/truncated
+  field is not Hamiltonian enough for the requested tolerance.
 - The coupled N-body gate and the current canonical form assume a common
   particle mass (future work for mixed-species beams).
 - The GDF ensemble-fit check assumes a linear map over the sampled beam.

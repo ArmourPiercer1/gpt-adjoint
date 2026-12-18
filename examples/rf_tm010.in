@@ -1,0 +1,8 @@
+# Analytic TM010 cylindrical pillbox cavity, particle kept inside the cavity.
+# Use --rf (or features.rf = true).  The hard cavity boundary is not
+# differentiable; for a beam crossing a face use a Gaussian/fringe cavity.
+accuracy(12,12);
+G0 = 1.1;
+setstartpar("beam", 0, 0, -0.01, 0, 0, sqrt(G0^2-1));
+TM010cylcavity("wcs","I", 0.2, 0.05, 1e6, 0.0);
+tout(1e-10);

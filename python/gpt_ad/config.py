@@ -32,6 +32,7 @@ DEFAULTS: dict[str, Any] = {
     "features": {
         "space_charge": False,
         "field_maps": False,
+        "rf": False,
     },
     "adjoint": {
         # Dense trajectory is still written for the C++ adjoint.  The Python
@@ -53,6 +54,7 @@ class Config:
     symplectic_tol: float = 1e-5
     enable_space_charge: bool = False
     enable_field_maps: bool = False
+    enable_rf: bool = False
     final_record_only: bool = True
     default_selectors: list[str] = field(default_factory=list)
     source: str | None = None
@@ -90,6 +92,8 @@ def _from_mapping(data: dict[str, Any], source: str | None) -> Config:
         raise ConfigError("features.space_charge must be a boolean")
     if not isinstance(features["field_maps"], bool):
         raise ConfigError("features.field_maps must be a boolean")
+    if not isinstance(features["rf"], bool):
+        raise ConfigError("features.rf must be a boolean")
     if not isinstance(adjoint["final_record_only"], bool):
         raise ConfigError("adjoint.final_record_only must be a boolean")
     threads = int(backend["threads"])
@@ -103,6 +107,7 @@ def _from_mapping(data: dict[str, Any], source: str | None) -> Config:
         symplectic_tol=float(sym["tol"]),
         enable_space_charge=features["space_charge"],
         enable_field_maps=features["field_maps"],
+        enable_rf=features["rf"],
         final_record_only=adjoint["final_record_only"],
         default_selectors=list(selectors),
         source=source,
@@ -160,6 +165,9 @@ def load_config(path: str | Path | None = None, *, use_default_file: bool = True
     v = _bool_env("GPT_AD_ENABLE_FIELD_MAPS")
     if v is not None:
         overrides["enable_field_maps"] = v
+    v = _bool_env("GPT_AD_ENABLE_RF")
+    if v is not None:
+        overrides["enable_rf"] = v
     v = _bool_env("GPT_AD_SYMPLECTIC")
     if v is not None:
         overrides["symplectic_enabled"] = v

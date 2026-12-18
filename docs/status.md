@@ -3,7 +3,8 @@
 Last updated: 2026-12-19.  This is the product-level reference for what the
 GPT continuous-adjoint module currently does and does not do.  The numerical
 gates and measured results are in [performance.md](performance.md),
-[space-charge.md](space-charge.md), and [field-maps.md](field-maps.md).
+[space-charge.md](space-charge.md), [field-maps.md](field-maps.md), and
+[rf-fields.md](rf-fields.md).
 
 ## Current status
 
@@ -26,12 +27,18 @@ multiply the number of solves.
 * **Static field maps**: `map2D_B`, `map2D_E`, `map3D_B`, `map3D_E`, with
   differentiable field scale (`Bfac`/`Efac`) and local map translations
   (`dx`, `dy`, `dz`).  The map samples are fixed data.
+* **Analytic RF elements**: time-dependent cavity fields
+  `TM010cylcavity`, `TE011cylcavity`, `TM110cylcavity`, `TM010gauss`,
+  `TE011gauss`, `TE110gauss`, `TM110gauss`, `TMrectcavity`, `TErectcavity`,
+  and `trwcell`, with scalar field parameters such as amplitude, phase,
+  frequency, width, and cavity geometry.  This is opt-in
+  (`features.rf` / `--rf`) and uses the time-dependent canonical gate.
 * **Selectors**: exact `element.parameter` names, comma-separated lists, and
   shell-style wildcards such as `quad*.G` or `*.G`.  A wildcard that matches
   nothing is an error.
 * **Configuration**: TOML file, environment overrides, and CLI flags.
-  Space-charge and field-map features are off by default so that an ordinary
-  deck cannot silently enter a model with different assumptions.
+  Space-charge, field-map, and RF features are off by default so that an
+  ordinary deck cannot silently enter a model with different assumptions.
 * **Product interface**: `python -m gpt_ad` / console script, forward/check/
   gradient/list-parameters commands, and a small Python API.
 * **Build reproducibility**: [gpt-ad/bootstrap_build.py](../gpt-ad/bootstrap_build.py)
@@ -51,6 +58,10 @@ The tests in [tests/run_validation.py](../tests/run_validation.py) check:
 * fail-closed conversion for unsupported `spacecharge3D` and `map1D_B`;
 * selector wildcards and configuration parsing.
 
+[tests/run_rf_validation.py](../tests/run_rf_validation.py) additionally checks
+all ten analytic RF elements, their canonical gates, and their gradients
+against stock-GPT central differences.
+
 ## Known limitations
 
 ### Model and element coverage
@@ -67,8 +78,13 @@ The tests in [tests/run_validation.py](../tests/run_validation.py) check:
   `map2Dr_*`, `map3D_V/TM/Ecomplex/Hcomplex`, and map data/grid
   differentiation are not implemented.  Map rotation parameters are not
   parameters yet; only the field scale and local translation are.
-* RF cavities, time-dependent fields, emission, wakefields, collision/
-  scattering, particle removal, and dedicated apertures remain unsupported.
+* Analytic RF support is a **first subset**: the ten elements listed above
+  are supported; numerical RF maps (`map1D_TM`, `map25D_TM`, `map3D_TM`,
+  complex maps), `trwlinac`, `trwlinbm`, `GLmm`, undulator elements, and
+  `wakefield` remain unsupported.  Harmonic map interpolation and RF-map
+  data/phase derivatives are future work.
+* Emission, wakefields, collision/scattering, particle removal, and dedicated
+  apertures remain unsupported.
   The build-in far-off-axis removal branch of some GPT field elements is not
   differentiated.
 * The paper's electrode-boundary/coil-current sensitivity formula (Eq. 6) is
@@ -87,6 +103,12 @@ The tests in [tests/run_validation.py](../tests/run_validation.py) check:
 * A passing symplectic test is necessary but not sufficient.  The base
   trajectory and costate must also be resolved; report the tolerance and the
   GPT accuracy with results.
+* An exactly on-axis probe in an axisymmetric field with a nonzero axial
+  component can produce a spurious gate residual in the current generic
+  Poincare-gauge tangent path.  This is pre-existing (for example the static
+  `bzgauss` element at `x=y=0`) and also affects axisymmetric RF modes; the
+  validation decks use a small transverse offset.  It is a diagnostic
+  limitation, not a claim about the underlying Hamiltonian.
 * Field-map values are interpolated linearly (bilinear/trilinear).  The
   interpolation must be smooth/divergence-free enough for the requested gate
   tolerance.  A coarse or discontinuous map can be rejected.  At the map
@@ -126,8 +148,8 @@ The tests in [tests/run_validation.py](../tests/run_validation.py) check:
 4. **Field-map breadth** — `map1D_*`, rotations/ECS parameterization,
    potential-derived maps, and optional derivatives with respect to map
    samples/grid.  The current stage deliberately treats map samples as fixed.
-5. **More GPT elements** — dipole/sector/bend variants, RF/time-dependent
-   elements, and particle-loss events with jump terms.
+5. **More GPT elements** — dipole/sector/bend variants, the remaining RF
+   elements and numerical RF maps, and particle-loss events with jump terms.
 6. **Multi-metric/vectorized adjoint** — one costate solve for several metrics
    where practical, and a full Jacobian output option.
 7. **Mass-weighted canonical gate** — support mixed-species beams.

@@ -52,20 +52,28 @@ list can be placed in `[selectors] parameters`.
 `sextupole`, `magdipole`, `barmagnet`.
 
 Only their scalar input-function parameters are differentiated.  Optional
-extensions (both off by default) are:
+extensions (all off by default) are:
 
 * `spacecharge3Dclassic` — free-space N-body electrostatic space charge with
   the full coupled adjoint, limited to 64 particles (`--space-charge`);
 * `map2D_B/E`, `map3D_B/E` — static field maps with fixed map data, treating
   `Bfac`/`Efac`, `dx`, `dy`, `dz` as differentiable (`--field-maps`).
+* Analytic time-dependent RF elements (`--rf`): `TM010cylcavity`,
+  `TE011cylcavity`, `TM110cylcavity`, `TM010gauss`, `TE011gauss`,
+  `TE110gauss`, `TM110gauss`, `TMrectcavity`, `TErectcavity`, `trwcell`.
+  The RF provider receives the stage time and the adjoint evaluates it at the
+  stored base time; the canonical gate uses a time-dependent vector potential.
 
 General element positions/orientations, initial-distribution parameters,
 `spacecharge3D` (relativistic pairwise), `spacecharge3Dmesh/tree`, 1D maps,
-BEM/CSR, RF cavities, and particle-loss/scattering elements remain
-unsupported; the converter fails closed on them.  See
+numerical RF maps (`map*_TM`, complex maps), the remaining RF variants
+(`trwlinac`, `trwlinbm`, `GLmm`, undulators, `wakefield`), BEM/CSR, and
+particle-loss/scattering elements remain unsupported; the converter fails
+closed on them.  See
 [docs/status.md](../../docs/status.md),
 [docs/space-charge.md](../../docs/space-charge.md), and
-[docs/field-maps.md](../../docs/field-maps.md).
+[docs/field-maps.md](../../docs/field-maps.md), as well as
+[docs/rf-fields.md](../../docs/rf-fields.md).
 
 **Use smooth field models.**  Hard-edge variants (a `quadrupole` without
 `b1`, `sextupole`, hard-edged `barmagnet`, or an `erect` the particle crosses
@@ -187,6 +195,9 @@ The project was checked against GPT's own base map and central differences
   `3.7567e-7`, matching a central difference.
 - `map3D_B` linear quadrupole: `d mean_x/dBfac = 5.1247e-3`,
   `d mean_x/ddx = -3.7021`; 2D magnetic/electric maps also pass.
+- All ten supported analytic RF elements pass their gates, and their
+  amplitude plus one geometry/frequency/width gradient per element agree with
+  stock-GPT central differences; run `tests/run_rf_validation.py`.
 
 ## Files
 
@@ -197,4 +208,4 @@ The project was checked against GPT's own base map and central differences
 - Python package: `python/gpt_ad/`
 - Examples: `examples/`
 - Status/config/features: `docs/status.md`, `docs/configuration.md`,
-  `docs/space-charge.md`, `docs/field-maps.md`
+  `docs/space-charge.md`, `docs/field-maps.md`, `docs/rf-fields.md`

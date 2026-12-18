@@ -4,9 +4,9 @@ The conversion is textual and preserves comments/formatting.  Supported field
 elements are renamed to their AD-enabled counterparts and receive a trailing
 label argument; one trailing ``ad(...)`` controller element is appended.
 
-Unsupported field solvers (BEM/CSR, field maps, RF cavities, space charge,
-scattering/apertures, ...) are rejected rather than silently producing a wrong
-derivative.
+Feature-gated/unsupported field solvers (BEM/CSR, numerical RF maps, remaining
+space-charge models, scattering/apertures, ...) are rejected rather than
+silently producing a wrong derivative.
 """
 from __future__ import annotations
 
@@ -56,6 +56,33 @@ FIELD_MAPS: dict[str, SupportedElement] = {
 SPACE_CHARGE: dict[str, SupportedElement] = {
     "spacecharge3Dclassic": SupportedElement(
         "adspacecharge3Dclassic", (), "spacecharge"),
+}
+
+# Analytic RF elements supported in the first RF pass.  Only scalar field
+# parameters are exposed; integer mode indices are fixed.  For cylindrical
+# TM modes the length L only affects the support boundary (the field is
+# uniform along z), so it is not exposed as a differentiable parameter.
+RF_SUPPORTED: dict[str, SupportedElement] = {
+    "TM010cylcavity": SupportedElement(
+        "adTM010cylcavity", ("R", "A", "phi"), "tm010cyl"),
+    "TE011cylcavity": SupportedElement(
+        "adTE011cylcavity", ("L", "R", "A", "phi"), "te011cyl"),
+    "TM110cylcavity": SupportedElement(
+        "adTM110cylcavity", ("R", "A", "phi"), "tm110cyl"),
+    "TM010gauss": SupportedElement(
+        "adTM010gauss", ("A", "sigma", "phi", "omega"), "tm010gauss"),
+    "TE011gauss": SupportedElement(
+        "adTE011gauss", ("A", "sigma", "phi", "omega"), "te011gauss"),
+    "TE110gauss": SupportedElement(
+        "adTE110gauss", ("A", "sigma", "phi", "omega"), "te110gauss"),
+    "TM110gauss": SupportedElement(
+        "adTM110gauss", ("A", "sigma", "phi", "omega"), "tm110gauss"),
+    "TErectcavity": SupportedElement(
+        "adTErectcavity", ("a", "b", "L", "const", "phi"), "terect"),
+    "TMrectcavity": SupportedElement(
+        "adTMrectcavity", ("a", "b", "L", "const", "phi"), "tmrect"),
+    "trwcell": SupportedElement(
+        "adtrwcell", ("Ezef", "phi", "w", "L"), "trwcell"),
 }
 
 
@@ -253,6 +280,7 @@ def convert_deck(
     output_deck: str | Path | None = None,
     enable_space_charge: bool = False,
     enable_field_maps: bool = False,
+    enable_rf: bool = False,
 ) -> ConvertedDeck:
     """Convert *input_deck* and optionally write the result to *output_deck*."""
     if mode not in {"forward", "adjoint"}:
@@ -277,6 +305,8 @@ def convert_deck(
         active_supported.update(FIELD_MAPS)
     if enable_space_charge:
         active_supported.update(SPACE_CHARGE)
+    if enable_rf:
+        active_supported.update(RF_SUPPORTED)
 
     for kw, kstart, kend, oparen, cparen in list(_iter_calls(text)):
         if kw == "ad":
@@ -322,14 +352,19 @@ def convert_deck(
         elif kw in FIELD_MAPS:
             raise DeckConversionError(
                 f"field map '{kw}' requires features.field_maps=true or "
-                "--enable-fieldmaps; stage-1 supports map2D_B/E and "
+                "--field-maps; stage-1 supports map2D_B/E and "
                 "map3D_B/E with fixed map data and differentiable "
                 "field-scale/translation parameters")
         elif kw in SPACE_CHARGE:
             raise DeckConversionError(
                 f"space charge '{kw}' requires features.space_charge=true "
-                "or --enable-spacecharge (experimental: free-space "
+                "or --space-charge (experimental: free-space "
                 "spacecharge3Dclassic only)")
+        elif kw in RF_SUPPORTED:
+            raise DeckConversionError(
+                f"analytic RF element '{kw}' requires features.rf=true "
+                "or --rf; the first RF pass supports cylindrical/rectangular "
+                "cavity modes and trwcell with scalar field parameters")
         elif kw == "spacecharge3D":
             raise DeckConversionError(
                 "spacecharge3D is not supported by the AD gate: its "
@@ -344,8 +379,9 @@ def convert_deck(
                 f"unsupported element '{kw}' for GPT AD; supported model "
                 "elements are quadrupole/solenoid/erect/ezgauss/bzgauss/"
                 "bzsolenoid/sextupole/magdipole/barmagnet, plus opt-in "
-                "map2D_B/E, map3D_B/E and spacecharge3Dclassic; BEM, CSR, "
-                "other space-charge models, RF cavities and particle-loss "
+                "map2D_B/E, map3D_B/E, analytic RF cavities/trwcell and "
+                "spacecharge3Dclassic; BEM, CSR, other space-charge models, "
+                "unsupported RF elements and particle-loss "
                 "elements are rejected")
 
     if default_selectors:

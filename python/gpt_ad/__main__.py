@@ -41,6 +41,9 @@ def _add_common(p, *, selectors: bool = False, tol: bool = False,
         p.add_argument("--field-maps", action=argparse.BooleanOptionalAction,
                        default=None,
                        help="enable experimental map2D/map3D support")
+        p.add_argument("--rf", action=argparse.BooleanOptionalAction,
+                       default=None,
+                       help="enable experimental analytic RF cavity support")
         p.add_argument("--symplectic", action=argparse.BooleanOptionalAction,
                        default=None, help="enable/disable the symplectic gate")
 
@@ -60,6 +63,8 @@ def _config_from_cli(ns) -> Config:
         updates["enable_space_charge"] = ns.space_charge
     if getattr(ns, "field_maps", None) is not None:
         updates["enable_field_maps"] = ns.field_maps
+    if getattr(ns, "rf", None) is not None:
+        updates["enable_rf"] = ns.rf
     if getattr(ns, "symplectic", None) is not None:
         updates["symplectic_enabled"] = ns.symplectic
     if getattr(ns, "tol", None) is not None:
@@ -131,7 +136,8 @@ def main(argv=None) -> int:
                 traj=ns.traj, state=ns.state, seed=ns.seed, grad=ns.grad,
                 output_deck=ns.out,
                 enable_space_charge=cfg.enable_space_charge,
-                enable_field_maps=cfg.enable_field_maps)
+                enable_field_maps=cfg.enable_field_maps,
+                enable_rf=cfg.enable_rf)
             _json_dump({
                 "out": str(Path(ns.out).resolve()),
                 "mode": r.mode,
@@ -166,7 +172,8 @@ def main(argv=None) -> int:
             r = convert_deck(
                 ns.deck, mode="forward", selectors=selectors,
                 enable_space_charge=cfg.enable_space_charge,
-                enable_field_maps=cfg.enable_field_maps)
+                enable_field_maps=cfg.enable_field_maps,
+                enable_rf=cfg.enable_rf)
             _json_dump({
                 "deck": str(Path(ns.deck).resolve()),
                 "elements": r.elements,
