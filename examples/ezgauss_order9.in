@@ -1,0 +1,7 @@
+# Smooth Gaussian electric lens.  order=9 keeps the truncated off-axis field
+# expansion Hamiltonian enough to pass the default symplectic gate.
+G0 = 1.1 ;
+accuracy(10,10);
+setstartpar("beam", 1e-3, 0, -0.05, 0, 0, sqrt(G0^2-1));
+ezgauss("wcs","z",0.05, 1e6, 0.02, 9);
+tout(1e-9);

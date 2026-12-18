@@ -1,0 +1,9 @@
+# Hard-edge quadrupole (no fringe b1).  The piecewise-constant field has a
+# discontinuous derivative at its z faces, so the tangent-based canonical
+# symplectic check is expected to flag it.  Use examples/quadrupole.in
+# (b1=0.5) for production adjoint gradients.
+G0 = 1.1 ;
+accuracy(12,12);
+setstartpar("beam", 1e-3, 0, -0.05, 0, 0, sqrt(G0^2-1));
+quadrupole("wcs","z",0.05, 0.1, 5.0);
+tout(1e-9);

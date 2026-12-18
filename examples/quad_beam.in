@@ -1,0 +1,12 @@
+# Small ensemble through a quadrupole; metric: transverse emittance_x.
+G0 = 1.1 ;
+nps = 20 ;
+accuracy(10,10);
+setparticles("beam", nps, me, qe, 0);
+setrxydist("beam", "u", 0.5e-3, 1e-3);
+setphidist("beam", "u", 0, 2*pi);
+setGBrxydist("beam", "u", 0, 0.5e-3);
+setGBphidist("beam", "u", 0, 2*pi);
+setGdist("beam", "u", G0, 0);
+quadrupole("wcs","z",0.05, 0.1, 5.0, 0.5);
+tout(1e-9);

@@ -1,0 +1,6 @@
+# Finite solenoid (Carlson elliptic-integral field model).
+G0 = 1.1 ;
+accuracy(10,10);
+setstartpar("beam", 1e-3, 0, -0.05, 0, 0, sqrt(G0^2-1));
+solenoid("wcs","z",0.05, 0.1, 40000);
+tout(1e-9);

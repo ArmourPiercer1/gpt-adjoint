@@ -1,0 +1,11 @@
+# Minimal deck for custom element "probe": uniform E field over 0.2 m.
+# A globl/local field element must not be jumped over: dtmax limits the step.
+if( !defined(probeE) ) probeE = -1000.0 ;   # V/m along local z
+if( !defined(probeG) ) probeG = 1234.0 ;    # V/m^2, read by probe via gptgetvardouble
+if( !defined(gamma) )  gamma  = 1.01 ;
+betaz = sqrt(1 - gamma^-2) ;
+dtmax = 1e-11 ;
+
+setstartpar("beam", 0, 0, -0.02, 0, 0, gamma*betaz) ;
+probe("wcs", "z", 0.0, 0.2, probeE) ;
+screen("wcs", "I", 0.25) ;

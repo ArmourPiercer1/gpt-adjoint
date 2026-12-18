@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local runs / generated decks and binary AD products
+tests/_work/
+work_*/
+examples/work_*/
+*.gdf
+*.sf
+*.his
+ad_traj.bin
+ad_state.bin
+ad_seed.bin
+ad_grad.txt
+ad_manifest.json
+_gpt_ad_run_*.bat
+
+# The private GPT build tree contains proprietary GPT libraries and binaries.
+# Recreate it from a licensed GPT installation with gpt-ad/bootstrap_build.py.
+gpt-ad/build/
+
+# Feasibility-probe build and extraction cache
+custom-elements-probe/build/
+custom-elements-probe/logs/
+custom-elements-probe/run/
+custom-elements-probe/manual-text/
+
+# Downloaded literature cache (the review itself is committed)
+lit-review/cache/
+
+# Local Python package caches
+.uv-cache/
+
+# Copyrighted paper full text (cite the DOI/arXiv instead)
+paper.fulltext.txt

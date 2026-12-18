@@ -1,0 +1,193 @@
+# Design notes: continuous adjoint and the canonical symplectic check
+
+## 1. GPT state and equations of motion
+
+GPT integrates, with simulation time `t` as the independent variable,
+
+```
+z = (r, p),        p = GB = gamma*beta (mechanical normalized momentum)
+dr/dt = c p / G
+dp/dt = q/(m c) [ E(r,t) + (c/G) p x B(r,t) ],     G = sqrt(1 + p^2)
+```
+
+The field elements below are static in v1, so `E` and `B` do not depend on
+time.  The derivative of the force with respect to the state is
+
+```
+J = [ 0                    c/G (I - beta beta^T)                    ]
+    [ q/(m c)(dE/dr + c/G [p x dB/dr])   q/m * [ (d beta/dp) x B ] ]
+```
+
+where `beta = p/G` and `d beta/dp` is `(1/G)(I - beta beta^T)`.
+For a field-element parameter `theta`,
+
+```
+dF/dtheta = [ 0 ; q/(m c)(dE/dtheta + c/G (p x dB/dtheta)) ].
+```
+
+The dual-number field elements in `ad_elements.cpp` provide `E,B`, the
+Jacobian `dE/dr,dB/dr`, and the parameter derivatives `dE/dtheta,dB/dtheta`
+in WCS.  No finite differences are used in production.
+
+## 2. Forward state tangent and symplectic gate
+
+GPT's `ad` controller in forward mode adds 36 scalars per particle: six
+columns of the tangent map.  They obey
+
+```
+d(delta z)/dt = J(z(t)) delta z.
+```
+
+The columns are initialized in **canonical** variables and transformed at the
+end (section 4).  The resulting 6x6 matrix is checked with
+
+```
+E = M^T Omega M - Omega,     Omega = [[0,I],[-I,0]].
+```
+
+The checker reports both `||E||_F/||Omega||_F` and `max |E|`, as well as
+`det(M)`.  The production gate is
+`relative <= symplectic_tol` (default `1e-5`).  If it fails, the Python API
+returns `available=false` and does not start the adjoint solve.
+
+GPT's adaptive RK5 is not symplectic, so `E` is generally nonzero.  It is a
+good numerical-accuracy diagnostic: on the fringe-field quadrupole example
+the relative canonical error drops from `8.88e-5` (default accuracy) to
+`1.26e-8` (`accuracy(10,10)`) and `1.42e-10` (`accuracy(12,12)` for the
+20-particle beam).
+
+## 3. Continuous adjoint
+
+Let a scalar metric be a sum over live final particles,
+
+```
+M = sum_i m_i(z_i(T)),     lambda_i(T) = d m_i / d z_i(T).
+```
+
+The adjoint/costate equation is
+
+```
+d lambda_i / dt = -J(z_i(t))^T lambda_i(t).
+```
+
+For a field-element parameter `theta`, with the initial particle state
+independent of `theta`,
+
+```
+dM/dtheta = sum_i integral_0^T lambda_i(t)^T dF/dtheta(z_i(t)) dt.
+```
+
+The adjoint controller integrates the costate backward using the stored dense
+forward trajectory: `s = T - t`, so
+
+```
+d lambda_i/ds = +J^T lambda_i,
+d g_theta/ds  = sum_i lambda_i^T dF/dtheta.
+```
+
+`g_theta` is a single global accumulator array of length `P`, appended to the
+GPT ODE state.  Every selected `theta` is therefore accumulated in the same
+adjoint run.  The cost is:
+
+* forward: one GPT solve plus 36 state-tangent values per particle (constant);
+* adjoint: one GPT solve plus 6 costate values per particle and `P` scalar
+  accumulators.
+
+`P` adds no GPT solves.  This is the requested "one forward + one adjoint"
+structure.  Compared with the paper's nonlinear small-lambda time-reversal
+recipe, the equations are linearized exactly and no `lambda` perturbation must
+be tuned.  The paper's electrode-boundary (Eq. 6) sensitivity is a special
+case for boundary parameters and is not part of v1.
+
+The backward integration uses the stored forward trajectory and a four-point
+Lagrange interpolation of each particle state.  The forward trajectory is
+written after every successful adaptive step by an ODE end callback; the
+adjoint uses a separate GPT run with a dummy q=0 particle and `tmax=T` so that
+the ODE solver advances the reverse-time variable to `T`.
+
+## 4. Why canonical momentum is required
+
+The Hamiltonian form uses canonical momentum `P`.  GPT's dynamics uses
+mechanical `p = GB`, with the relation
+
+```
+P = GB + (q/(m c)) A(r).
+```
+
+The flow in `(r,GB)` is not symplectic with the constant form `dr ^ dp` when
+`A` is non-trivial (magnetic fields).  For the quadrupole test, the raw
+mechanical map has a relative symplectic error of about `4.4e-2`; after the
+canonical transformation it is `8.9e-5` (default accuracy) or `1.3e-8` with
+`accuracy(10,10)`.
+
+The code uses the Poincare gauge
+
+```
+A(r) = integral_0^1 lambda ( B(lambda r) x r ) dlambda,
+```
+
+and its gradient, evaluated by 16-point Gauss-Legendre quadrature over the
+same AD field providers.  This works for any divergence-free static magnetic
+field that decays at infinity.  Electric-only fields have `A=0`; the
+transformation becomes the identity.  The adjoint gradient itself is computed
+for the mechanical GPT ODE and remains the correct derivative; the canonical
+transformation is used for the symplectic gate (and for validating the
+physical quality of the transport).
+
+## 5. Element implementation
+
+Each supported element has an `ad<name>_init` custom element and an
+`eval_local_dual` virtual method.  A small fixed-size Jet has 3 spatial
+directions + up to 4 local scalar parameter directions.  The local field
+models are explicit C++ copies of GPT's analytic element fields (quadrupole
+fringe, finite solenoid with Carlson elliptic integrals, Gaussian profiles,
+sextupole, point dipole, bar magnet, uniform rectangular field).  The field
+element also provides the base field to GPT, so the same `_sim` call keeps
+GPT's normal tracking.
+
+The `ad` controller:
+
+* resolves selectors `label.parameter` at the first simulation step;
+* allocates per-element derivative buffers;
+* in forward mode, writes the dense trajectory and canonical state Jacobian;
+* in adjoint mode, loads trajectory/seed, adds costate/gradient ODE variables,
+  and accumulates the gradient;
+* registers a TER callback to write the Jacobian or gradient files.
+
+## 6. Deliberate v1 limits
+
+* Supported field elements: quadrupole, solenoid, erect, ezgauss, bzgauss,
+  bzsolenoid, sextupole, magdipole, barmagnet.  The transformer rejects other
+  field/dynamics elements, including BEM, CSR, maps, RF, space charge, and
+  particle-loss/scattering.
+* Only scalar input-function parameters are differentiated.  Element
+  positions, orientations, ECS transforms, initial distributions, and
+  self-consistent emission are not.
+* Output is a scalar-metric gradient.  A full Jacobian for many metrics would
+  require one adjoint seed/solve per metric (or a vectorized costate), not a
+  change to the parameter scaling.
+* Static fields only.  Time-dependent RF and time-dependent parameter
+  derivatives are future work.
+* Piecewise-constant (hard-edge) fields have a discontinuous derivative at
+  their faces.  The v1 tangent ODE uses the smooth field derivatives and does
+  not include the delta-function jump; the symplectic gate therefore rejects
+  hard-edge quadrupoles/sextupoles/bar magnets (or particles crossing an
+  `erect` face) even though the exact ideal field has a canonical flow.  Use
+  a smooth fringe parameter for production gradients; a jump-aware tangent is
+  future work.
+* The Gaussian elements use a truncated off-axis expansion of order `N`.
+  Low orders can violate the exact Hamiltonian structure enough to fail the
+  symplectic gate (`ezgauss` order 3 gives ~8e-5 at high GPT accuracy;
+  order 9 gives ~1e-11).  The `N` argument is a field-model accuracy choice.
+* GPT local elements (`quadrupole`, `erect`, `sextupole`) must not overlap
+  beyond their allowed ranges; only global fields superpose by design.  The
+  AD tangent/gauge sums all registered providers, so an invalid overlapping
+  local layout can disagree with GPT's actual local field evaluation.  The
+  symplectic gate exposes this; use `overlaptest()` or fix the layout.
+* The dense trajectory file is not tape-compressed; large runs may need
+  checkpointing/recomputation later.
+* The optional GDF ensemble fit uses the mechanical GDF momentum
+  (`gamma*beta` reconstructed from beta `B*` and gamma `G`).  It is only a
+  canonical symplectic test when the vector potential is zero; magnetic
+  systems must use the tangent-based canonical checker or an external
+  canonicalization.

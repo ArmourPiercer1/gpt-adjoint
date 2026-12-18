@@ -1,0 +1,168 @@
+---
+name: gpt-ad
+description: Use when the user wants gradients/sensitivities of a GPT (General Particle Tracer) simulation with respect to many field-element input-function parameters and explicitly wants the low-solve-cost adjoint method (one forward + one adjoint solve), or wants to run, document, or extend the custom GPT AD element in /home/user/new-tech/gpt/AD. Not a finite-difference/GDFsolve wrapper; the output is a continuous-adjoint gradient of a scalar metric w.r.t. all selected parameters.
+---
+
+# gpt-ad — continuous-adjoint gradients in GPT
+
+This skill drives the project at `/home/user/new-tech/gpt/AD`.  The method is a
+continuous adjoint of the GPT particle equations: **one forward solve + one
+backward/adjoint solve** gives `dM/dtheta` for all selected field-element
+parameters at once.  The number of parameters does not multiply the number of
+GPT solves.
+
+The analysis layer is the caller's responsibility: the caller supplies a
+scalar metric `M` and its terminal derivative `dM/dz_i(T)` for every final
+particle state `z_i=(x,y,z,GBx,GBy,GBz)`.  Built-in helpers cover common
+statistics (`mean_<coord>`, `rms_<coord>`, `emittance_<x|y|z>`); any statistic
+can be used through a callable.
+
+## Preflight
+
+1. Confirm the custom executable exists:
+   ```bash
+   ls /home/user/new-tech/gpt/AD/gpt-ad/build/bin/gpt_ad.exe
+   ```
+   If missing, rebuild (see `/home/user/new-tech/gpt/AD/README.md` and
+   `gpt-ad/build/build_ad.bat`).  The build uses a private copy under
+   `gpt-ad/build`; the installed GPT is not modified.
+2. Run from the project root and put the package on `PYTHONPATH`:
+   ```bash
+   cd /home/user/new-tech/gpt/AD
+   export PYTHONPATH=$PWD/python
+   ```
+3. Use a **standard GPT deck** (with `quadrupole`, `solenoid`, `erect`, ...).
+   The converter appends labels, renames supported elements to `ad*`, appends
+   the `ad(...)` controller, and rejects unsupported solvers.
+
+## Supported v1 field elements
+
+`quadrupole`, `solenoid`, `erect`, `ezgauss`, `bzgauss`, `bzsolenoid`,
+`sextupole`, `magdipole`, `barmagnet`.
+
+Only their scalar input-function parameters are differentiated.  Element
+positions/orientations, initial-distribution parameters, and BEM/CSR, field
+maps, RF cavities, space charge, and particle-loss/scattering elements are
+outside v1; the converter fails closed on them.
+
+**Use smooth field models.**  Hard-edge variants (a `quadrupole` without
+`b1`, `sextupole`, hard-edged `barmagnet`, or an `erect` the particle crosses
+at its boundary) have a discontinuous field derivative.  The tangent ODE does
+not include the delta-function jump at the face, so the symplectic gate will
+normally reject them even at high GPT accuracy.  For gradients, add a fringe
+parameter to quadrupoles (e.g. `b1=0.5`, as in `examples/quadrupole.in`) or use
+a smooth field element.  The rejection is intentional and is diagnosed by
+`gpt-symplectic`.
+
+**Respect GPT's local-element overlap rule.**  `quadrupole`, `erect`, and
+`sextupole` are local elements; GPT requires their ranges not to extend past
+neighbouring local-element centers.  Do not overlap two local elements
+(including overlapping fringe ranges) on the assumption that fields add.
+Use `overlaptest()`/GPT's rules, or switch a suitable element to global with
+an ECS override where physically justified.  Global elements (solenoid,
+Gaussian lenses, dipole, bar magnet) superpose normally.
+
+The fringe quadrupole also inherits GPT's far-off-axis
+`gptremoveparticle` branch; particle removal is a discontinuous event and is
+not differentiated.  Keep the beam inside the model or expect the gate to
+reject the trajectory.
+
+## Standard workflow
+
+1. **Check whether the transport is symplectic** (this also validates the
+   numerical accuracy of the base map):
+   ```bash
+   python3 -m gpt_ad check examples/quadrupole.in work_quad --tol 1e-5
+   ```
+   `ok=false` means the canonical transport map is not symplectic within the
+   tolerance.  Raise GPT accuracy (e.g. `accuracy(10,10)`) or inspect the
+   reported error before trusting a gradient.
+2. **Run the adjoint gradient**:
+   ```bash
+   python3 -m gpt_ad gradient examples/quadrupole.in work_quad \
+       --metric mean_x --selectors quad1.G --tol 1e-5
+   ```
+   Default selectors are all parameters of every converted field element.
+3. **Read the result**:
+   - `available: true` and `gradients: {selector: value}` — success.
+   - `available: false` and `reason: "particle transport is not symplectic..."` —
+     no adjoint solve was launched; increase accuracy or relax `--tol`.
+   - `available: false` with a run error — inspect `ad_forward.in` /
+     `ad_adjoint.in` and the GPT stderr in the work directory.
+
+The same API is available from Python:
+```python
+from gpt_ad import gradient, check_symplectic
+r = gradient("examples/quadrupole.in", "work_quad", "mean_x",
+             selectors=["quad1.G"], symplectic_tol=1e-5)
+print(r.available, r.gradients)
+```
+
+For a custom data-processing script, pass a callable that receives
+`(states, alive)` (or just `states`) and returns either the `N x 6` terminal
+gradient matrix or `(metric_value, gradient_matrix)`:
+```python
+def my_metric(states, alive):
+    # ... user's own statistic and its derivative w.r.t. final particle states
+    return grad   # N x 6
+gradient("my_deck.in", "work", my_metric)
+```
+This is the reverse-mode counterpart of the caller applying the chain rule to
+particle derivative signals: the adjoint turns the terminal seed into all
+parameter gradients.
+
+## Cost and why not finite differences
+
+For `N` parameters, a finite-difference gradient needs `N+1` (or `2N` central)
+GPT runs.  This project runs **one forward solve** (base particles plus six
+state-tangent directions for the symplectic gate) and **one adjoint solve**
+(costate plus a cheap gradient accumulator); the gradient accumulation is the
+only part that grows with `N`, and it does not add GPT solves.  Do not replace
+this with an MR/GDFsolve finite-difference scan when the user asked for the
+adjoint method.
+
+## Symplecticity gate
+
+The adjoint workflow automatically checks the canonical transport Jacobian
+before launching the adjoint solve.  If it is not symplectic within the
+tolerance, it returns `available=false` and the reason; no gradient is
+returned.  The checker is also available standalone as `gpt_symplectic`
+(`skills/gpt-symplectic/SKILL.md`).
+
+Important: GPT tracks **mechanical** normalized momentum `GB=gamma*beta`.  The
+check converts to canonical momentum `P = GB + (q/(m c)) A(r)` using the
+Poincare-gauge vector potential of the supported static magnetic fields; do not
+use `det(J)=1` on the raw `(x,GB)` map as a symplectic test.
+
+## Speed and memory
+
+Do not confuse "two GPT solves" with "two base-run costs".  On a measured
+20,000-particle, 18-record fringe-quadrupole test, base/forward/adjoint wall
+times were roughly `0.43 / 2.10 / 2.40 s` and Windows peak working sets were
+`38 / 142 / 79 MB`; the Python driver added about `190 MB` because it reads
+the dense trajectory.  Normal GPT runs without AD elements/controller are
+unaffected.  Details and scaling formulas: [docs/performance.md](../../docs/performance.md).
+
+## Validation reference
+
+The project was checked against GPT's own base map and central differences
+(validation only, not the production method):
+
+- Uniform `erect`: `d mean(z) / dE = -8.53685684e-8`, matching central
+  difference and the adjoint result.
+- `quadrupole` (fringe `b1=0.5`, `accuracy(10,10)`):
+  `d mean(x) / dG = 1.52379404e-4`, matching a central-difference run.
+- `solenoid`: `d mean(x) / dI = 2.27837408e-8`, matching a central-difference
+  run.
+- Quadrupole canonical symplectic error: default accuracy `8.88e-5` relative;
+  `accuracy(10,10)` `1.26e-8`; `accuracy(12,12)` `1.42e-10` (20-particle beam).
+  The gate refuses the default-accuracy run at `tol=1e-5`.
+
+## Files
+
+- Wrapper: `skills/gpt-ad/scripts/gpt_ad.py`
+- C++ element/controller sources: `gpt-ad/src/`
+- Build tree and executable: `gpt-ad/build/`
+- Python package: `python/gpt_ad/`
+- Examples: `examples/`
+- Method/design notes: `README.md`, `docs/`

@@ -1,0 +1,6 @@
+# Uniform electric field; compare the adjoint derivative of mean z with the
+# analytic/finite-difference value.
+G0 = 1.01 ;
+setstartpar("beam", 0, 0, -0.02, 0, 0, sqrt(G0^2-1));
+erect("wcs","z",0.0, 0.2, 0.2, 0.2, 1000.0);
+tout(1e-9);

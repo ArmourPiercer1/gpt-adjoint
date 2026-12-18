@@ -1,0 +1,1768 @@
+{
+  "schema": "lit-survey-candidates-v1",
+  "search_date": "2026-12-18",
+  "target_doi": "10.1063/1.5079629",
+  "n_entries": 67,
+  "entries": [
+    {
+      "ref_no": 1,
+      "citation": "Antonsen et al. (2019a)",
+      "title": "Adjoint approach to beam optics sensitivity based on Hamiltonian particle dynamics",
+      "authors": [
+        "Thomas M. Antonsen Jr.",
+        "David Chernin",
+        "John J. Petillo"
+      ],
+      "year": 2019,
+      "venue": "Physics of Plasmas",
+      "volume": "26",
+      "pages": "013109",
+      "doi": "10.1063/1.5079629",
+      "url": "https://doi.org/10.1063/1.5079629",
+      "arxiv": "1807.07898",
+      "role": "target",
+      "themes": [
+        "adjoint",
+        "Hamiltonian",
+        "beam optics",
+        "electron gun"
+      ],
+      "cites_target": null,
+      "evidence": "fulltext",
+      "note": "目标论文；本报告核心依据"
+    },
+    {
+      "ref_no": 2,
+      "citation": "Lehe & An (2018)",
+      "title": "Summary of Working Group 2: Computations for Accelerator Physics",
+      "authors": [
+        "R. Lehe",
+        "W. An"
+      ],
+      "year": 2018,
+      "venue": "2018 IEEE Advanced Accelerator Concepts Workshop (AAC)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/AAC.2018.8659432",
+      "url": "https://doi.org/10.1109/AAC.2018.8659432",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "accelerator computations",
+        "review"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": "外围引用"
+    },
+    {
+      "ref_no": 3,
+      "citation": "Antonsen et al. (2019b)",
+      "title": "Adjoint Approach to Accelerator Lattice Design",
+      "authors": [
+        "T. M. Antonsen",
+        "B. L. Beaudoin",
+        "L. Dovlatyan",
+        "I. Haber"
+      ],
+      "year": 2019,
+      "venue": "Proc. NAPAC'19",
+      "volume": "",
+      "pages": "376-378",
+      "doi": "10.18429/JACoW-NAPAC2019-TUPLM03",
+      "url": "https://doi.org/10.18429/JACoW-NAPAC2019-TUPLM03",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "adjoint",
+        "lattice design",
+        "envelope equations",
+        "Hamiltonian"
+      ],
+      "cites_target": "true",
+      "evidence": "fulltext",
+      "note": "最直接的理论后续"
+    },
+    {
+      "ref_no": 4,
+      "citation": "Levush (2019)",
+      "title": "The Design and Manufacture of Vacuum Electronic Amplifiers: Progress and Challenges",
+      "authors": [
+        "B. Levush"
+      ],
+      "year": 2019,
+      "venue": "2019 International Vacuum Electronics Conference (IVEC)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/IVEC.2019.8745196",
+      "url": "https://doi.org/10.1109/IVEC.2019.8745196",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "vacuum electronics",
+        "manufacturing"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": "外围引用"
+    },
+    {
+      "ref_no": 5,
+      "citation": "Neustock et al. (2019)",
+      "title": "Inverse Design Tool for Ion Optical Devices using the Adjoint Variable Method",
+      "authors": [
+        "Lars Thorben Neustock",
+        "Paul C. Hansen",
+        "Zachary E. Russell",
+        "Lambertus Hesselink"
+      ],
+      "year": 2019,
+      "venue": "Scientific Reports",
+      "volume": "9",
+      "pages": "11031",
+      "doi": "10.1038/s41598-019-47408-w",
+      "url": "https://doi.org/10.1038/s41598-019-47408-w",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "adjoint variable method",
+        "ion optics",
+        "FEM",
+        "symplectic"
+      ],
+      "cites_target": "true",
+      "evidence": "key_sections",
+      "note": "独立实现；13,000+ 参数"
+    },
+    {
+      "ref_no": 6,
+      "citation": "Vlasov et al. (2020a)",
+      "title": "Adjoint Approach to Optimization of Beam Wave Interaction",
+      "authors": [
+        "A. N. Vlasov",
+        "I. A. Chernyavskiy",
+        "T. M. Antonsen",
+        "D. P. Chernin"
+      ],
+      "year": 2020,
+      "venue": "2020 IEEE International Conference on Plasma Science (ICOPS)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/ICOPS37625.2020.9717423",
+      "url": "https://doi.org/10.1109/ICOPS37625.2020.9717423",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "beam-wave interaction",
+        "TWT",
+        "adjoint"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 7,
+      "citation": "Vlasov et al. (2020b)",
+      "title": "Adjoint Approach to Optimization and Sensitivity Analysis of Beam Wave Interaction in Vacuum Electronic Devices",
+      "authors": [
+        "A. N. Vlasov",
+        "T. M. Antonsen",
+        "D. P. Chernin",
+        "I. A. Chernyavskiy"
+      ],
+      "year": 2020,
+      "venue": "2020 IEEE 21st International Conference on Vacuum Electronics (IVEC)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/IVEC45766.2020.9520442",
+      "url": "https://doi.org/10.1109/IVEC45766.2020.9520442",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "beam-wave interaction",
+        "TWT",
+        "adjoint"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 8,
+      "citation": "Vlasov et al. (2021a)",
+      "title": "Adjoint Approach to Analysis of External Circuit Effects in Vacuum Electronic Devices",
+      "authors": [
+        "A. N. Vlasov",
+        "I. A. Chernyavskiy",
+        "T. M. Antonsen",
+        "D. P. Chernin"
+      ],
+      "year": 2021,
+      "venue": "2021 IEEE International Conference on Plasma Science (ICOPS)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/ICOPS36761.2021.9588509",
+      "url": "https://doi.org/10.1109/ICOPS36761.2021.9588509",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "external circuit",
+        "vacuum electronics",
+        "adjoint"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 9,
+      "citation": "Vlasov et al. (2021b)",
+      "title": "Adjoint Approach to Optimization and Sensitivity Analysis of External Circuit Effects in Vacuum Electronic Devices",
+      "authors": [
+        "A. N. Vlasov",
+        "T. M. Antonsen",
+        "D. P. Chernin",
+        "I. A. Chernyavskiy"
+      ],
+      "year": 2021,
+      "venue": "2021 22nd International Vacuum Electronics Conference (IVEC)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/IVEC51707.2021.9722556",
+      "url": "https://doi.org/10.1109/IVEC51707.2021.9722556",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "external circuit",
+        "vacuum electronics",
+        "adjoint"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 10,
+      "citation": "Dovlatyan et al. (2022)",
+      "title": "Optimization of flat to round transformers with self-fields using adjoint techniques",
+      "authors": [
+        "L. Dovlatyan",
+        "B. L. Beaudoin",
+        "S. Bernal",
+        "I. Haber",
+        "D. Sutter",
+        "T. M. Antonsen Jr."
+      ],
+      "year": 2022,
+      "venue": "Physical Review Accelerators and Beams",
+      "volume": "25",
+      "pages": "044002",
+      "doi": "10.1103/PhysRevAccelBeams.25.044002",
+      "url": "https://doi.org/10.1103/PhysRevAccelBeams.25.044002",
+      "arxiv": "2102.07016",
+      "role": "post_citing",
+      "themes": [
+        "adjoint",
+        "envelope equations",
+        "space charge",
+        "electron cooling"
+      ],
+      "cites_target": "true",
+      "evidence": "fulltext",
+      "note": ""
+    },
+    {
+      "ref_no": 11,
+      "citation": "Vlasov et al. (2022a)",
+      "title": "Adjoint Equations for Beam-Wave Interaction and Optimization of TWT Design",
+      "authors": [
+        "A. N. Vlasov",
+        "T. M. Antonsen",
+        "D. P. Chernin",
+        "I. A. Chernyavskiy"
+      ],
+      "year": 2022,
+      "venue": "IEEE Transactions on Plasma Science",
+      "volume": "50",
+      "pages": "2568-2577",
+      "doi": "10.1109/TPS.2022.3158277",
+      "url": "https://doi.org/10.1109/TPS.2022.3158277",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "beam-wave interaction",
+        "TWT",
+        "adjoint"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": "3 runs vs N+1 (per abstract)"
+    },
+    {
+      "ref_no": 12,
+      "citation": "Vlasov et al. (2022b)",
+      "title": "Optimization of TWT Design by Using Adjoint Approach",
+      "authors": [
+        "A. Vlasov",
+        "T. M. Antonsen",
+        "D. Chernin",
+        "I. Chernyavskiy"
+      ],
+      "year": 2022,
+      "venue": "2022 IEEE International Conference on Plasma Science (ICOPS)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/ICOPS45751.2022.9813301",
+      "url": "https://doi.org/10.1109/ICOPS45751.2022.9813301",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "TWT",
+        "adjoint optimization"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 13,
+      "citation": "Vlasov et al. (2022c)",
+      "title": "Adjoint Approach to Optimization of TWT Design",
+      "authors": [
+        "A. N. Vlasov",
+        "T. M. Antonsen",
+        "D. P. Chernin",
+        "I. A. Chernyavskiy"
+      ],
+      "year": 2022,
+      "venue": "2022 23rd International Vacuum Electronics Conference (IVEC)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/IVEC53421.2022.10292330",
+      "url": "https://doi.org/10.1109/IVEC53421.2022.10292330",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "TWT",
+        "adjoint optimization"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 14,
+      "citation": "Petillo et al. (2022)",
+      "title": "The Determination of Beam Transport Manufacturing Parameter Sensitivities Using Adjoint Methods in the Presence of Static Fields With Michelle",
+      "authors": [
+        "J. Petillo",
+        "S. Ovtchinnikov",
+        "A. Jensen",
+        "K. F. Kuhn",
+        "B. Beaudoin",
+        "T. M. Antonsen",
+        "P. Borchard"
+      ],
+      "year": 2022,
+      "venue": "2022 IEEE International Conference on Plasma Science (ICOPS)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/ICOPS45751.2022.9813350",
+      "url": "https://doi.org/10.1109/ICOPS45751.2022.9813350",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "MICHELLE",
+        "beam transport",
+        "manufacturing tolerances",
+        "adjoint"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": "固定网格、避免重网格化"
+    },
+    {
+      "ref_no": 15,
+      "citation": "Petillo et al. (2023)",
+      "title": "Beam Transport Parameter Sensitivities Using Adjoint Methods for 2D Axisymmetric Systems in Static Fields with MICHELLE",
+      "authors": [
+        "J. Petillo",
+        "S. Ovtchinnikov",
+        "A. Jensen",
+        "H. Shannon",
+        "B. Beaudoin",
+        "T. Antonsen",
+        "P. Borchard"
+      ],
+      "year": 2023,
+      "venue": "2023 IEEE International Conference on Plasma Science (ICOPS)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/ICOPS45740.2023.10481096",
+      "url": "https://doi.org/10.1109/ICOPS45740.2023.10481096",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "MICHELLE",
+        "axisymmetric",
+        "static fields",
+        "adjoint"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 16,
+      "citation": "Adams et al. (2023a)",
+      "title": "Adjoint Optimization of Self-Consistent Particle Trajectories Due to External Fields",
+      "authors": [
+        "L. C. Adams",
+        "G. R. Werner",
+        "J. R. Cary"
+      ],
+      "year": 2023,
+      "venue": "2023 IEEE International Conference on Plasma Science (ICOPS)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/ICOPS45740.2023.10481299",
+      "url": "https://doi.org/10.1109/ICOPS45740.2023.10481299",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "adjoint",
+        "self-consistent emission",
+        "Hamiltonian",
+        "NVCT"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": "明确推广目标论文到场依赖发射"
+    },
+    {
+      "ref_no": 17,
+      "citation": "Adams et al. (2023b)",
+      "title": "Adjoint Optimization of Nanoscale Vacuum-Channel Transistor (NVCT) Geometry",
+      "authors": [
+        "L. C. Adams",
+        "G. R. Werner",
+        "J. R. Cary"
+      ],
+      "year": 2023,
+      "venue": "2023 IEEE 36th International Vacuum Nanoelectronics Conference (IVNC)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/IVNC57695.2023.10188877",
+      "url": "https://doi.org/10.1109/IVNC57695.2023.10188877",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "adjoint",
+        "NVCT",
+        "shape optimization"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 18,
+      "citation": "Antonsen et al. (2024)",
+      "title": "Development and Application of Adjoint Methods in the MICHELLE Beam Optics Code",
+      "authors": [
+        "T. Antonsen",
+        "H. Shannon",
+        "A. Boboc",
+        "B. Beaudoin",
+        "P. Borchard",
+        "J. Petillo",
+        "S. Ovtchinnikov",
+        "A. Jensen"
+      ],
+      "year": 2024,
+      "venue": "2024 Joint International Vacuum Electronics Conference and International Vacuum Electron Sources Conference (IVEC + IVESC)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/IVECIVESC60838.2024.10694846",
+      "url": "https://doi.org/10.1109/IVECIVESC60838.2024.10694846",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "MICHELLE",
+        "adjoint implementation",
+        "static E+B",
+        "manufacturing tolerances"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 19,
+      "citation": "Petillo et al. (2024)",
+      "title": "A Survey of Advanced Features of the MICHELLE Beam Optics Simulation Code",
+      "authors": [
+        "J. Petillo",
+        "S. Ovtchinnikov",
+        "A. Jensen",
+        "D. Chernin",
+        "E. Nelson",
+        "K. Jensen",
+        "T. Antonsen",
+        "S. Cooke",
+        "A. Vlasov"
+      ],
+      "year": 2024,
+      "venue": "2024 Joint International Vacuum Electronics Conference and International Vacuum Electron Sources Conference (IVEC + IVESC)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/IVECIVESC60838.2024.10694906",
+      "url": "https://doi.org/10.1109/IVECIVESC60838.2024.10694906",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "MICHELLE",
+        "survey",
+        "adjoint integration"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 20,
+      "citation": "Petillo et al. (2025)",
+      "title": "Advances in Photoemission and Secondary Emission Models in the MICHELLE Beam Optics Simulation Code",
+      "authors": [
+        "J. Petillo",
+        "S. Ovtchinnikov",
+        "K. Jensen",
+        "A. Jensen",
+        "E. Nelson",
+        "S. Cooke",
+        "A. Vlasov"
+      ],
+      "year": 2025,
+      "venue": "2025 26th International Vacuum Electronics Conference (IVEC)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/IVEC63678.2025.11115755",
+      "url": "https://doi.org/10.1109/IVEC63678.2025.11115755",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "MICHELLE",
+        "photoemission",
+        "secondary emission"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": "外围引用"
+    },
+    {
+      "ref_no": 21,
+      "citation": "Vlasov et al. (2026a)",
+      "title": "Adjoint Equations for Beam-Wave Interaction in 2.5D Approximation",
+      "authors": [
+        "A. Vlasov",
+        "T. Antonsen",
+        "D. Chernin",
+        "I. Chernyavskiy"
+      ],
+      "year": 2026,
+      "venue": "2026 IEEE International Conference on Plasma Science (ICOPS)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/ICOPS53334.2026.11660118",
+      "url": "https://doi.org/10.1109/ICOPS53334.2026.11660118",
+      "arxiv": "",
+      "role": "post_citing",
+      "themes": [
+        "beam-wave interaction",
+        "2.5D",
+        "symplectic area",
+        "adjoint"
+      ],
+      "cites_target": "true",
+      "evidence": "abstract",
+      "note": "3 runs vs N+1 (per abstract)"
+    },
+    {
+      "ref_no": 22,
+      "citation": "Huebl & Mitchell (2026)",
+      "title": "Scaling Backward-Differentiable Beam Dynamics Simulations with the Adjoint Method: Reversibility Is All You Need",
+      "authors": [
+        "A. Huebl",
+        "C. E. Mitchell"
+      ],
+      "year": 2026,
+      "venue": "arXiv preprint",
+      "volume": "",
+      "pages": "",
+      "doi": "",
+      "url": "https://arxiv.org/abs/2612.17314",
+      "arxiv": "2612.17314",
+      "role": "post_citing",
+      "themes": [
+        "adjoint",
+        "reverse-mode AD",
+        "reversible maps",
+        "symplectic",
+        "ImpactX"
+      ],
+      "cites_target": "true",
+      "evidence": "key_sections",
+      "note": "直接引用并与目标连续伴随对比"
+    },
+    {
+      "ref_no": 23,
+      "citation": "Vlasov et al. (2025)",
+      "title": "Adjoint Approach to Optimization of Traveling Wave Tube Amplifier Design",
+      "authors": [
+        "A. N. Vlasov",
+        "D. Chernin",
+        "T. Antonsen",
+        "I. Chernyavskiy"
+      ],
+      "year": 2025,
+      "venue": "2025 IEEE Pulsed Power & Plasma Science (PPPS)",
+      "volume": "",
+      "pages": "1-1",
+      "doi": "10.1109/PPPS56198.2025.11248783",
+      "url": "https://doi.org/10.1109/PPPS56198.2025.11248783",
+      "arxiv": "",
+      "role": "post_adjacent",
+      "themes": [
+        "TWT",
+        "adjoint"
+      ],
+      "cites_target": "unknown",
+      "evidence": "metadata",
+      "note": "同组，尚未确认是否引用目标"
+    },
+    {
+      "ref_no": 24,
+      "citation": "Vlasov et al. (2026b)",
+      "title": "Efficient Design Optimization of a Helix TWT Using Adjoint Equations",
+      "authors": [
+        "A. N. Vlasov",
+        "D. P. Chernin",
+        "T. M. Antonsen",
+        "I. A. Chernyavskiy"
+      ],
+      "year": 2026,
+      "venue": "2026 IEEE International Vacuum Electronics Conference (IVEC)",
+      "volume": "",
+      "pages": "52-53",
+      "doi": "10.1109/IVEC65405.2026.11555821",
+      "url": "https://doi.org/10.1109/IVEC65405.2026.11555821",
+      "arxiv": "",
+      "role": "post_adjacent",
+      "themes": [
+        "TWT",
+        "adjoint",
+        "helix"
+      ],
+      "cites_target": "unknown",
+      "evidence": "metadata",
+      "note": "同组，尚未确认是否引用目标"
+    },
+    {
+      "ref_no": 25,
+      "citation": "Lions (1971)",
+      "title": "Optimal Control of Systems Governed by Partial Differential Equations",
+      "authors": [
+        "J. L. Lions"
+      ],
+      "year": 1971,
+      "venue": "Springer, New York",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1007/978-3-642-65024-6",
+      "url": "https://doi.org/10.1007/978-3-642-65024-6",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "optimal control",
+        "adjoint PDE"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 26,
+      "citation": "Director & Rohrer (1969)",
+      "title": "The Generalized Adjoint Network and Network Sensitivities",
+      "authors": [
+        "S. W. Director",
+        "R. A. Rohrer"
+      ],
+      "year": 1969,
+      "venue": "IEEE Transactions on Circuit Theory",
+      "volume": "16",
+      "pages": "318-323",
+      "doi": "10.1109/TCT.1969.1082965",
+      "url": "https://doi.org/10.1109/TCT.1969.1082965",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "adjoint network",
+        "sensitivity"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 27,
+      "citation": "Nikolova et al. (2004)",
+      "title": "Adjoint Techniques for Sensitivity Analysis in High-Frequency Structure CAD",
+      "authors": [
+        "N. K. Nikolova",
+        "J. W. Bandler",
+        "M. H. Bakr"
+      ],
+      "year": 2004,
+      "venue": "IEEE Transactions on Microwave Theory and Techniques",
+      "volume": "52",
+      "pages": "403-419",
+      "doi": "10.1109/TMTT.2003.820905",
+      "url": "https://doi.org/10.1109/TMTT.2003.820905",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "adjoint",
+        "electromagnetic CAD",
+        "sensitivity"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 28,
+      "citation": "Jameson (1988)",
+      "title": "Aerodynamic design via control theory",
+      "authors": [
+        "A. Jameson"
+      ],
+      "year": 1988,
+      "venue": "Journal of Scientific Computing",
+      "volume": "3",
+      "pages": "233-260",
+      "doi": "10.1007/BF01061285",
+      "url": "https://doi.org/10.1007/BF01061285",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "adjoint",
+        "CFD",
+        "aerodynamic design"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": "目标论文引用 Jameson 1995 review 版本"
+    },
+    {
+      "ref_no": 29,
+      "citation": "Giles & Pierce (2000)",
+      "title": "An Introduction to the Adjoint Approach to Design",
+      "authors": [
+        "M. B. Giles",
+        "N. A. Pierce"
+      ],
+      "year": 2000,
+      "venue": "Flow, Turbulence and Combustion",
+      "volume": "65",
+      "pages": "393-415",
+      "doi": "10.1023/A:1011430410075",
+      "url": "https://doi.org/10.1023/A:1011430410075",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "adjoint",
+        "design",
+        "discrete/continuous adjoint"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 30,
+      "citation": "Plessix (2006)",
+      "title": "A review of the adjoint-state method for computing the gradient of a functional with geophysical applications",
+      "authors": [
+        "R.-E. Plessix"
+      ],
+      "year": 2006,
+      "venue": "Geophysical Journal International",
+      "volume": "167",
+      "pages": "495-503",
+      "doi": "10.1111/j.1365-246X.2006.02978.x",
+      "url": "https://doi.org/10.1111/j.1365-246X.2006.02978.x",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "adjoint-state",
+        "gradient",
+        "review"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 31,
+      "citation": "Antonsen & Chu (1982)",
+      "title": "Radio frequency current generation by waves in toroidal geometry",
+      "authors": [
+        "T. M. Antonsen Jr.",
+        "K. R. Chu"
+      ],
+      "year": 1982,
+      "venue": "The Physics of Fluids",
+      "volume": "25",
+      "pages": "1295-1296",
+      "doi": "10.1063/1.863906",
+      "url": "https://doi.org/10.1063/1.863906",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "plasma",
+        "RF current drive",
+        "reciprocity"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": "目标论文参考文献 [6]"
+    },
+    {
+      "ref_no": 32,
+      "citation": "Antonsen et al. (2001)",
+      "title": "Collective theory of shot noise in gyroklystrons",
+      "authors": [
+        "T. M. Antonsen Jr.",
+        "A. Fliflet",
+        "J. P. Calame",
+        "B. Levush"
+      ],
+      "year": 2001,
+      "venue": "Physics of Plasmas",
+      "volume": "8",
+      "pages": "4592-4607",
+      "doi": "10.1063/1.1401806",
+      "url": "https://doi.org/10.1063/1.1401806",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "gyrotron",
+        "shot noise",
+        "particle dynamics"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": "作者综述列为伴随谱系；未核实伴随推导"
+    },
+    {
+      "ref_no": 33,
+      "citation": "Herrmannsfeldt (1988)",
+      "title": "EGUN: An electron optics and gun design program",
+      "authors": [
+        "W. B. Herrmannsfeldt"
+      ],
+      "year": 1988,
+      "venue": "SLAC-331",
+      "volume": "",
+      "pages": "",
+      "doi": "10.2172/1454040",
+      "url": "https://doi.org/10.2172/1454040",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "electron gun",
+        "beam optics code"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 34,
+      "citation": "Petillo et al. (2005)",
+      "title": "Recent Developments to the MICHELLE 2-D/3-D Electron Gun and Collector Modeling Code",
+      "authors": [
+        "J. Petillo",
+        "E. M. Nelson",
+        "J. F. DeFord",
+        "N. J. Dionne",
+        "B. Levush"
+      ],
+      "year": 2005,
+      "venue": "IEEE Transactions on Electron Devices",
+      "volume": "52",
+      "pages": "742-748",
+      "doi": "10.1109/TED.2005.845800",
+      "url": "https://doi.org/10.1109/TED.2005.845800",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "MICHELLE",
+        "electron gun",
+        "PIC code"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 35,
+      "citation": "Jordan (1976)",
+      "title": "An Adjoint Charged Particle Transport Method",
+      "authors": [
+        "T. M. Jordan"
+      ],
+      "year": 1976,
+      "venue": "IEEE Transactions on Nuclear Science",
+      "volume": "23",
+      "pages": "1857-1861",
+      "doi": "10.1109/TNS.1976.4328590",
+      "url": "https://doi.org/10.1109/TNS.1976.4328590",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "adjoint transport",
+        "charged particle"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": "未获全文；不作为核心前身"
+    },
+    {
+      "ref_no": 36,
+      "citation": "Berz (1990)",
+      "title": "Arbitrary order description of arbitrary particle optical systems",
+      "authors": [
+        "M. Berz"
+      ],
+      "year": 1990,
+      "venue": "Nuclear Instruments and Methods in Physics Research A",
+      "volume": "298",
+      "pages": "426-440",
+      "doi": "10.1016/0168-9002(90)90646-N",
+      "url": "https://doi.org/10.1016/0168-9002(90)90646-N",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "differential algebra",
+        "Taylor maps",
+        "particle optics"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 37,
+      "citation": "Berz (1995)",
+      "title": "Modern map methods for charged particle optics",
+      "authors": [
+        "M. Berz"
+      ],
+      "year": 1995,
+      "venue": "Nuclear Instruments and Methods in Physics Research A",
+      "volume": "363",
+      "pages": "100-104",
+      "doi": "10.1016/0168-9002(95)00361-4",
+      "url": "https://doi.org/10.1016/0168-9002(95)00361-4",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "differential algebra",
+        "map methods"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 38,
+      "citation": "Ostiguy et al. (1997)",
+      "title": "Automatic differentiation and lattice function matching",
+      "authors": [
+        "J.-F. Ostiguy",
+        "L. P. Michelotti",
+        "J. A. Holt"
+      ],
+      "year": 1997,
+      "venue": "AIP Conference Proceedings",
+      "volume": "391",
+      "pages": "270-275",
+      "doi": "10.1063/1.52380",
+      "url": "https://doi.org/10.1063/1.52380",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "automatic differentiation",
+        "lattice matching"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 39,
+      "citation": "Reusch & Bruhwiler (1997)",
+      "title": "High-order space charge effects using automatic differentiation",
+      "authors": [
+        "M. F. Reusch",
+        "D. L. Bruhwiler"
+      ],
+      "year": 1997,
+      "venue": "AIP Conference Proceedings",
+      "volume": "391",
+      "pages": "179-184",
+      "doi": "10.1063/1.52340",
+      "url": "https://doi.org/10.1063/1.52340",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "automatic differentiation",
+        "space charge",
+        "Taylor maps"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 40,
+      "citation": "Griewank & Walther (2008)",
+      "title": "Evaluating Derivatives: Principles and Techniques of Algorithmic Differentiation",
+      "authors": [
+        "A. Griewank",
+        "A. Walther"
+      ],
+      "year": 2008,
+      "venue": "SIAM",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1137/1.9780898717761",
+      "url": "https://doi.org/10.1137/1.9780898717761",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "automatic differentiation",
+        "forward/reverse mode"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 41,
+      "citation": "Morrison (2017)",
+      "title": "Structure and structure-preserving algorithms for plasma physics",
+      "authors": [
+        "P. J. Morrison"
+      ],
+      "year": 2017,
+      "venue": "Physics of Plasmas",
+      "volume": "24",
+      "pages": "055502",
+      "doi": "10.1063/1.4982054",
+      "url": "https://doi.org/10.1063/1.4982054",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "Hamiltonian",
+        "symplectic",
+        "structure-preserving"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": "目标论文参考文献 [1]"
+    },
+    {
+      "ref_no": 42,
+      "citation": "Ruth (1983)",
+      "title": "A canonical integration technique",
+      "authors": [
+        "R. D. Ruth"
+      ],
+      "year": 1983,
+      "venue": "IEEE Transactions on Nuclear Science",
+      "volume": "30",
+      "pages": "2669-2671",
+      "doi": "10.1109/TNS.1983.4332919",
+      "url": "https://doi.org/10.1109/TNS.1983.4332919",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "symplectic integrator",
+        "canonical"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 43,
+      "citation": "Forest & Ruth (1990)",
+      "title": "Fourth-order symplectic integration",
+      "authors": [
+        "E. Forest",
+        "R. D. Ruth"
+      ],
+      "year": 1990,
+      "venue": "Physica D: Nonlinear Phenomena",
+      "volume": "43",
+      "pages": "105-117",
+      "doi": "10.1016/0167-2789(90)90019-L",
+      "url": "https://doi.org/10.1016/0167-2789(90)90019-L",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "symplectic integrator",
+        "fourth order"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 44,
+      "citation": "Yoshida (1990)",
+      "title": "Construction of higher order symplectic integrators",
+      "authors": [
+        "H. Yoshida"
+      ],
+      "year": 1990,
+      "venue": "Physics Letters A",
+      "volume": "150",
+      "pages": "262-268",
+      "doi": "10.1016/0375-9601(90)90092-3",
+      "url": "https://doi.org/10.1016/0375-9601(90)90092-3",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "symplectic integrator",
+        "higher order"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 45,
+      "citation": "Hairer et al. (2006)",
+      "title": "Geometric Numerical Integration: Structure-Preserving Algorithms for Ordinary Differential Equations",
+      "authors": [
+        "E. Hairer",
+        "C. Lubich",
+        "G. Wanner"
+      ],
+      "year": 2006,
+      "venue": "Springer",
+      "volume": "31",
+      "pages": "",
+      "doi": "10.1007/3-540-30666-8",
+      "url": "https://doi.org/10.1007/3-540-30666-8",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "geometric integration",
+        "symplectic",
+        "backward error"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 46,
+      "citation": "Qin et al. (2013)",
+      "title": "Why is Boris algorithm so good?",
+      "authors": [
+        "H. Qin",
+        "S. Zhang",
+        "J. Xiao",
+        "J. Liu",
+        "Y. Sun",
+        "W. M. Tang"
+      ],
+      "year": 2013,
+      "venue": "Physics of Plasmas",
+      "volume": "20",
+      "pages": "084503",
+      "doi": "10.1063/1.4818428",
+      "url": "https://doi.org/10.1063/1.4818428",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "Boris algorithm",
+        "volume preservation",
+        "not symplectic"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 47,
+      "citation": "Qin et al. (2016)",
+      "title": "Canonical symplectic particle-in-cell method for long-term large-scale simulations of the Vlasov–Maxwell equations",
+      "authors": [
+        "H. Qin",
+        "J. Liu",
+        "J. Xiao",
+        "R. Zhang",
+        "Y. He",
+        "Y. Wang",
+        "Y. Sun",
+        "J. W. Burby",
+        "L. Ellison",
+        "Y. Zhou"
+      ],
+      "year": 2016,
+      "venue": "Nuclear Fusion",
+      "volume": "56",
+      "pages": "014001",
+      "doi": "10.1088/0029-5515/56/1/014001",
+      "url": "https://doi.org/10.1088/0029-5515/56/1/014001",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "symplectic PIC",
+        "Vlasov-Maxwell"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 48,
+      "citation": "He et al. (2016)",
+      "title": "Higher order volume-preserving schemes for charged particle dynamics",
+      "authors": [
+        "Y. He",
+        "Y. Sun",
+        "J. Liu",
+        "H. Qin"
+      ],
+      "year": 2016,
+      "venue": "Journal of Computational Physics",
+      "volume": "305",
+      "pages": "172-184",
+      "doi": "10.1016/j.jcp.2015.10.032",
+      "url": "https://doi.org/10.1016/j.jcp.2015.10.032",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "volume-preserving",
+        "charged particle"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 49,
+      "citation": "Higuera & Cary (2017)",
+      "title": "Structure-preserving second-order integration of relativistic charged particle trajectories in electromagnetic fields",
+      "authors": [
+        "A. V. Higuera",
+        "J. R. Cary"
+      ],
+      "year": 2017,
+      "venue": "Physics of Plasmas",
+      "volume": "24",
+      "pages": "052104",
+      "doi": "10.1063/1.4979989",
+      "url": "https://doi.org/10.1063/1.4979989",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "volume-preserving",
+        "relativistic particle",
+        "Boris"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 50,
+      "citation": "Qiang (2018)",
+      "title": "Symplectic particle-in-cell model for space-charge beam dynamics simulation",
+      "authors": [
+        "J. Qiang"
+      ],
+      "year": 2018,
+      "venue": "Physical Review Accelerators and Beams",
+      "volume": "21",
+      "pages": "054201",
+      "doi": "10.1103/PhysRevAccelBeams.21.054201",
+      "url": "https://doi.org/10.1103/PhysRevAccelBeams.21.054201",
+      "arxiv": "1801.05288",
+      "role": "pre",
+      "themes": [
+        "symplectic PIC",
+        "space charge",
+        "beam dynamics"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 51,
+      "citation": "Wolski & Herrod (2018)",
+      "title": "Explicit symplectic integrator for particle tracking in s-dependent static electric and magnetic fields with curved reference trajectory",
+      "authors": [
+        "A. Wolski",
+        "A. T. Herrod"
+      ],
+      "year": 2018,
+      "venue": "Physical Review Accelerators and Beams",
+      "volume": "21",
+      "pages": "084001",
+      "doi": "10.1103/PhysRevAccelBeams.21.084001",
+      "url": "https://doi.org/10.1103/PhysRevAccelBeams.21.084001",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "symplectic integrator",
+        "particle tracking"
+      ],
+      "cites_target": null,
+      "evidence": "metadata",
+      "note": ""
+    },
+    {
+      "ref_no": 52,
+      "citation": "Titze (2016)",
+      "title": "On the Impact of Non-Symplecticity of Space Charge Solvers",
+      "authors": [
+        "M. Titze"
+      ],
+      "year": 2016,
+      "venue": "Proc. HB2016",
+      "volume": "",
+      "pages": "MOPR029",
+      "doi": "10.18429/JACoW-HB2016-MOPR029",
+      "url": "https://doi.org/10.18429/JACoW-HB2016-MOPR029",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "symplecticity check",
+        "space charge",
+        "PIC",
+        "emittance noise"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": "已读全文（pypdf 提取）"
+    },
+    {
+      "ref_no": 53,
+      "citation": "Antonsen (2022)",
+      "title": "Adjoint Methods In Charged Particle Dynamics",
+      "authors": [
+        "T. M. Antonsen Jr."
+      ],
+      "year": 2022,
+      "venue": "2022 IEEE International Conference on Plasma Science (ICOPS)",
+      "volume": "",
+      "pages": "1-1",
+      "doi": "10.1109/ICOPS45751.2022.9813217",
+      "url": "https://doi.org/10.1109/ICOPS45751.2022.9813217",
+      "arxiv": "",
+      "role": "post_adjacent",
+      "themes": [
+        "review",
+        "adjoint",
+        "charged particle dynamics"
+      ],
+      "cites_target": "unknown",
+      "evidence": "key_sections",
+      "note": "另见 UMD 幻灯片 https://terpconnect.umd.edu/~antonsen/Data/Adjoint_ICOPS.pdf"
+    },
+    {
+      "ref_no": 54,
+      "citation": "Antonsen et al. (2019c)",
+      "title": "Adjoint approach to calculating shape gradients for three-dimensional magnetic confinement equilibria",
+      "authors": [
+        "T. M. Antonsen Jr.",
+        "E. J. Paul",
+        "M. Landreman"
+      ],
+      "year": 2019,
+      "venue": "Journal of Plasma Physics",
+      "volume": "85",
+      "pages": "905850207",
+      "doi": "10.1017/S0022377819000254",
+      "url": "https://doi.org/10.1017/S0022377819000254",
+      "arxiv": "",
+      "role": "post_adjacent",
+      "themes": [
+        "adjoint shape gradient",
+        "stellarator"
+      ],
+      "cites_target": "unknown",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 55,
+      "citation": "Planche & Jung (2019)",
+      "title": "Symplectic and self-consistent algorithms for particle accelerator simulation",
+      "authors": [
+        "T. Planche",
+        "P. M. Jung"
+      ],
+      "year": 2019,
+      "venue": "International Journal of Modern Physics A",
+      "volume": "34",
+      "pages": "1942027",
+      "doi": "10.1142/S0217751X19420272",
+      "url": "https://doi.org/10.1142/S0217751X19420272",
+      "arxiv": "",
+      "role": "post_adjacent",
+      "themes": [
+        "symplectic",
+        "self-consistent",
+        "accelerator simulation"
+      ],
+      "cites_target": "unknown",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 56,
+      "citation": "Gonzalez-Aguilera et al. (2023)",
+      "title": "Towards fully differentiable accelerator modeling",
+      "authors": [
+        "J. P. Gonzalez-Aguilera",
+        "Y.-K. Kim",
+        "R. Roussel",
+        "A. Edelen",
+        "C. Mayes"
+      ],
+      "year": 2023,
+      "venue": "Proc. IPAC'23",
+      "volume": "",
+      "pages": "WEPA065",
+      "doi": "10.18429/JACoW-IPAC2023-WEPA065",
+      "url": "https://doi.org/10.18429/JACoW-IPAC2023-WEPA065",
+      "arxiv": "",
+      "role": "post_adjacent",
+      "themes": [
+        "automatic differentiation",
+        "differentiable tracking"
+      ],
+      "cites_target": "unknown",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 57,
+      "citation": "Kuklev (2023)",
+      "title": "Differentiable beam optics optimization and measurement",
+      "authors": [
+        "N. Kuklev"
+      ],
+      "year": 2023,
+      "venue": "Proc. IPAC'23",
+      "volume": "",
+      "pages": "WEPL004",
+      "doi": "10.18429/JACoW-IPAC2023-WEPL004",
+      "url": "https://doi.org/10.18429/JACoW-IPAC2023-WEPL004",
+      "arxiv": "",
+      "role": "post_adjacent",
+      "themes": [
+        "automatic differentiation",
+        "beam optics",
+        "optimization"
+      ],
+      "cites_target": "unknown",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 58,
+      "citation": "Wan et al. (2025)",
+      "title": "JuTrack: A Julia package for auto-differentiable accelerator modeling and particle tracking",
+      "authors": [
+        "J. Wan",
+        "H. Alamprese",
+        "C. Ratcliff",
+        "J. Qiang",
+        "Y. Hao"
+      ],
+      "year": 2025,
+      "venue": "Computer Physics Communications",
+      "volume": "309",
+      "pages": "109497",
+      "doi": "10.1016/j.cpc.2024.109497",
+      "url": "https://doi.org/10.1016/j.cpc.2024.109497",
+      "arxiv": "2409.20522",
+      "role": "post_adjacent",
+      "themes": [
+        "automatic differentiation",
+        "Julia",
+        "particle tracking",
+        "space charge"
+      ],
+      "cites_target": "false",
+      "evidence": "abstract",
+      "note": "S2 参考文献列表无目标论文"
+    },
+    {
+      "ref_no": 59,
+      "citation": "Kaiser et al. (2024)",
+      "title": "Bridging the gap between machine learning and particle accelerator physics with high-speed, differentiable simulations",
+      "authors": [
+        "J. Kaiser",
+        "C. Xu",
+        "A. Eichler",
+        "A. Santamaria Garcia"
+      ],
+      "year": 2024,
+      "venue": "Physical Review Accelerators and Beams",
+      "volume": "27",
+      "pages": "054601",
+      "doi": "10.1103/PhysRevAccelBeams.27.054601",
+      "url": "https://doi.org/10.1103/PhysRevAccelBeams.27.054601",
+      "arxiv": "2401.05815",
+      "role": "post_adjacent",
+      "themes": [
+        "differentiable simulation",
+        "cheetah",
+        "PyTorch"
+      ],
+      "cites_target": "false",
+      "evidence": "abstract",
+      "note": "S2 参考文献列表无目标论文"
+    },
+    {
+      "ref_no": 60,
+      "citation": "Huhn & Velotti (2025)",
+      "title": "Differentiable simulations for particle tracking in accelerators: Analysis, benchmarking, and optimization",
+      "authors": [
+        "F. Huhn",
+        "F. M. Velotti"
+      ],
+      "year": 2025,
+      "venue": "Physical Review Accelerators and Beams",
+      "volume": "28",
+      "pages": "114603",
+      "doi": "10.1103/cbds-lst1",
+      "url": "https://doi.org/10.1103/cbds-lst1",
+      "arxiv": "2507.08476",
+      "role": "post_adjacent",
+      "themes": [
+        "automatic differentiation",
+        "benchmark",
+        "finite differences",
+        "beamline optimization"
+      ],
+      "cites_target": "false",
+      "evidence": "key_sections",
+      "note": "arXiv HTML 未出现 Antonsen；S2 对该 DOI 返回 404，未取得参考文献列表；已读 arXiv HTML 关键段"
+    },
+    {
+      "ref_no": 61,
+      "citation": "Huebl et al. (2026)",
+      "title": "Towards differentiable beam dynamics modeling in BLAST/ImpactX",
+      "authors": [
+        "A. Huebl",
+        "C. Mitchell",
+        "R. Lehe",
+        "G. Charleux",
+        "A. Myers",
+        "W. Zhang",
+        "J. Qiang",
+        "J.-L. Vay"
+      ],
+      "year": 2026,
+      "venue": "Proc. NAPAC2025",
+      "volume": "",
+      "pages": "TUP101",
+      "doi": "10.18429/JACoW-NAPAC2025-TUP101",
+      "url": "https://doi.org/10.18429/JACoW-NAPAC2025-TUP101",
+      "arxiv": "",
+      "role": "post_adjacent",
+      "themes": [
+        "differentiable",
+        "BLAST",
+        "ImpactX"
+      ],
+      "cites_target": "unknown",
+      "evidence": "abstract",
+      "note": ""
+    },
+    {
+      "ref_no": 62,
+      "citation": "Qiang et al. (2026)",
+      "title": "A multi-language auto-differentiation module and its application to a parallel particle-in-cell code on distributed computers",
+      "authors": [
+        "J. Qiang",
+        "Y. Hao",
+        "A. Qiang",
+        "J. Wan"
+      ],
+      "year": 2026,
+      "venue": "Computer Physics Communications",
+      "volume": "329",
+      "pages": "110367",
+      "doi": "10.1016/j.cpc.2026.110367",
+      "url": "https://doi.org/10.1016/j.cpc.2026.110367",
+      "arxiv": "2511.21839",
+      "role": "post_adjacent",
+      "themes": [
+        "automatic differentiation",
+        "PIC",
+        "MPI"
+      ],
+      "cites_target": "false",
+      "evidence": "abstract",
+      "note": "S2 参考文献列表无目标论文"
+    },
+    {
+      "ref_no": 63,
+      "citation": "Dhamrait et al. (2026)",
+      "title": "The Memory Scaling of Reverse-Mode Differentiation in Particle Accelerator Simulations with Space Charge",
+      "authors": [
+        "A. Dhamrait",
+        "E. Zoni",
+        "A. Huebl",
+        "J. Qiang",
+        "C. E. Mitchell",
+        "R. Roussel"
+      ],
+      "year": 2026,
+      "venue": "Proc. PASC 2026",
+      "volume": "",
+      "pages": "1-11",
+      "doi": "10.1145/3815572.3815749",
+      "url": "https://doi.org/10.1145/3815572.3815749",
+      "arxiv": "2605.27282",
+      "role": "post_adjacent",
+      "themes": [
+        "reverse-mode AD",
+        "memory",
+        "space charge",
+        "Cheetah"
+      ],
+      "cites_target": "false",
+      "evidence": "abstract",
+      "note": "S2 参考文献列表无目标论文"
+    },
+    {
+      "ref_no": 64,
+      "citation": "Navar Root et al. (2026)",
+      "title": "Symplectic Verification of Tracking Codes using Taylor Series Methods",
+      "authors": [
+        "E. T. Navar Root",
+        "D. Sagan",
+        "M. Signorelli",
+        "G. Hoffstaetter"
+      ],
+      "year": 2026,
+      "venue": "Proc. IPAC'26",
+      "volume": "",
+      "pages": "",
+      "doi": "10.18429/JACoW-IPAC2026-THP5358",
+      "url": "https://www.ipac26.org/prepress/reference/thp5358-bibtex/index.html",
+      "arxiv": "",
+      "role": "post_adjacent",
+      "themes": [
+        "symplectic verification",
+        "Taylor series",
+        "tracking code"
+      ],
+      "cites_target": "unknown",
+      "evidence": "abstract",
+      "note": "DOI 来自 JACoW 会议页面；IPAC26 官网网络访问受限，未读 PDF；会议页面曾显示不同 page 编号，故不采用具体页码"
+    },
+    {
+      "ref_no": 65,
+      "citation": "van der Geer & de Loos (1997)",
+      "title": "Applications of the General Particle Tracer code",
+      "authors": [
+        "S. B. van der Geer",
+        "M. J. de Loos"
+      ],
+      "year": 1997,
+      "venue": "Proc. 1997 Particle Accelerator Conference (PAC'97)",
+      "volume": "",
+      "pages": "",
+      "doi": "10.1109/PAC.1997.751279",
+      "url": "http://accelconf.web.cern.ch/pac97/papers/pdf/8P090.PDF",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "GPT",
+        "General Particle Tracer",
+        "Runge-Kutta",
+        "space charge"
+      ],
+      "cites_target": null,
+      "evidence": "key_sections",
+      "note": "GPT 5th-order embedded RK with adaptive step; 3D relativistic space charge"
+    },
+    {
+      "ref_no": 66,
+      "citation": "van der Geer & de Loos (2000)",
+      "title": "A solver for the General Particle Tracer package",
+      "authors": [
+        "S. B. van der Geer",
+        "M. J. de Loos"
+      ],
+      "year": 2000,
+      "venue": "Proc. EPAC 2000",
+      "volume": "",
+      "pages": "TUP7A10",
+      "doi": "",
+      "url": "http://accelconf.web.cern.ch/e00/PAPERS/TUP7A10.pdf",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "GPT",
+        "solver",
+        "Newton-Raphson",
+        "finite-difference Jacobian"
+      ],
+      "cites_target": null,
+      "evidence": "key_sections",
+      "note": "GDFsolve uses multidimensional Newton-Raphson with finite-difference Jacobian"
+    },
+    {
+      "ref_no": 67,
+      "citation": "van der Geer & de Loos (2015)",
+      "title": "Multi-objective Genetic Optimization with the General Particle Tracer (GPT) Code",
+      "authors": [
+        "B. van der Geer",
+        "M. de Loos"
+      ],
+      "year": 2015,
+      "venue": "Proc. IPAC'15",
+      "volume": "",
+      "pages": "MOPJE076",
+      "doi": "10.18429/JACoW-IPAC2015-MOPJE076",
+      "url": "https://doi.org/10.18429/JACoW-IPAC2015-MOPJE076",
+      "arxiv": "",
+      "role": "pre",
+      "themes": [
+        "GPT",
+        "multi-objective genetic optimization"
+      ],
+      "cites_target": null,
+      "evidence": "abstract",
+      "note": "2015 年 GPT 优化传统为遗传算法；未见伴随梯度"
+    }
+  ]
+}
