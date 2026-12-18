@@ -1,127 +1,122 @@
 # Performance and memory measurements
 
-Date: 2026-12-19.  Host: Windows GPT 3.55 (launched from WSL2), custom
-`gpt_ad.exe`, `accuracy(10,10)`.  The test is a 3-parameter fringe
-quadrupole (`quad_beam.in` with `nps` changed to 2000/20000), one `tout` at
-1 ns.  The forward trajectory has 18 records.
+Date of final optimization: 2026-12-19.  Host: Windows GPT 3.55 launched from
+WSL2; custom `gpt_ad.exe`; `accuracy(10,10)`; fringe quadrupole (the
+`quad_beam.in` deck with `nps` changed); 3 parameters; observation time 1 ns.
+Runs use the small two-particle example unless stated otherwise.
 
-## What was measured
+## What is measured
 
-* **base**: the original deck with built-in GPT `quadrupole`, no AD
-  controller.  This is the ordinary GPT calculation.
-* **forward AD**: converted to `adquad` + `ad("forward",...)`; includes the
-  base particles, 36 canonical state-tangent variables per particle, and the
-  trajectory/state-Jacobian files.
-* **adjoint**: converted to `ad("adjoint",...)`; includes the base trajectory
-  read, costate integration (6 variables per trajectory particle), gradient
-  accumulation, and the original beam plus dummy particle in the GPT deck.
-* **e2e**: Python `gpt_ad.gradient()` (forward + adjoint, conversion,
-  trajectory reading, symplectic gate, seed construction, gradient reading).
+* **base** — the original deck with built-in `quadrupole`, no AD controller.
+* **forward AD** — `adquad` + `ad("forward",...)`: base particles, 36 canonical
+  state-tangent values per particle, and trajectory/state-Jacobian files.
+* **adjoint** — `ad("adjoint",...)`: stored-trajectory interpolation, costate
+  integration, and gradient accumulation for the selected parameters.
+* **e2e** — `gpt_ad.gradient()`: conversion, forward, symplectic gate, seed
+  construction, adjoint, and gradient read.
 
-Wall times and Windows process peak working set (`peak_wset`) were measured
-with Windows Python 3.12 + psutil around the `gpt_ad.exe` process.  The
-reported wall time includes the Windows process/launcher startup, which is
-about 0.3-0.4 s for these runs.  Python driver peak RSS was measured with
-`/usr/bin/time -v` on the WSL Python process.
+Wall times include the Windows process/launcher startup, roughly 0.3–0.4 s.
+CPU time is user+system from Windows `psutil`; peak working set is the
+Windows process peak.  The Python driver peak is from `/usr/bin/time -v` on
+the WSL process.  Measurements are single-host and somewhat load-dependent;
+the A/B numbers below were collected back-to-back on the same decks.
 
-## Results
+## Optimization A/B (20,000 particles)
 
-Wall time (seconds; single run, launch overhead included):
+“before” is the pre-optimization controller (same GPT installation and
+compiler), “after” is the current controller.  Three runs each, median wall
+time:
 
-| case | particles | base | forward AD | adjoint | forward+adjoint | Python e2e |
-|---|---:|---:|---:|---:|---:|---:|
-| `quad2000` | 2,000 | 0.381 | 0.564 | 0.611 | 1.175 | 1.57 |
-| `quad20000` | 20,000 | 0.428 | 2.096 | 2.400 | 4.496 | 7.21 |
-
-CPU time from psutil (user+system, all threads; noisy for the short 2k run)
-and peak process working set:
-
-| case | pass | CPU (s) | CPU / base | peak working set (MB) | / base |
-|---|---|---:|---:|---:|---:|
-| `quad2000` | base | 0.19 | 1.0 | 12.2 | 1.0 |
-| | forward | 0.27 | 1.4 | 23.7 | 1.94 |
-| | adjoint | 0.66 | 3.5 | 16.5 | 1.35 |
-| `quad20000` | base | 0.80 | 1.0 | 37.7 | 1.0 |
-| | forward | 2.81 | 3.5 | 141.9 | 3.76 |
-| | adjoint | 2.38 | 3.0 | 78.7 | 2.09 |
-
-The 20k case is less dominated by launcher startup and is the more useful
-scaling measurement.  The 2k result shows that for small calculations the
-wall-time ratio is much smaller (fixed startup cost); CPU time still shows
-the extra work.
-
-Files and Python memory:
-
-| case | `ad_traj.bin` | `ad_state.bin` | Python e2e peak RSS |
+| pass | before (s) | after (s) | change |
 |---|---:|---:|---:|
-| `quad2000` | 2.07 MB | 0.576 MB | 32.8 MB |
-| `quad20000` | 20.72 MB | 5.76 MB | 190.4 MB |
+| base (ordinary GPT path) | ~0.36–0.50 | ~0.36–0.50 | unchanged |
+| forward AD | 3.70 | 2.82 | about −24% |
+| adjoint | 2.86 | 1.51 | about −47% |
+| Python e2e gradient | 7.69 | 5.83 | about −24% |
 
-The trajectory format stores about `56 bytes × particles × records` (plus
-the header): 20,000 × 18 records accounts for 20.16 MB of the 20.72 MB file.
-The state-Jacobian file is `288 bytes × particles`.  The Python driver reads
-the entire dense trajectory into Python lists, so its peak RSS grows with
-`particles × records`; it is larger than the GPT process peaks in the 20k
-case.
+The e2e A/B used the same final-record-only Python driver for both
+executables.  The adjoint improvement comes from precomputing the time
+interpolation weights once per right-hand-side call, avoiding per-particle
+scratch allocations, and parallelizing the per-particle costate/provider loop
+with OpenMP.  The forward pass benefited from the same code-generation and
+scratch-layout changes, although its 36 tangent values are still inherently
+more work than the base run.
 
-## Interpretation
+### Thread scaling of the adjoint pass
 
-* A **normal GPT calculation that does not use the AD elements/controller is
-  not changed**: the AD logic is not executed and the original GPT executable
-  remains untouched.  The `gpt_ad.exe` base run with built-in elements is in
-  the same wall-time range as ordinary GPT (~0.4 s for these two cases).
-* Enabling AD is not free.  "One forward + one adjoint" means **two GPT
-  solves**, not two solves at base-run cost.  The forward pass carries 36
-  tangent variables per particle and evaluates dual-number fields; the
-  adjoint pass carries 6 costates plus gradient accumulators, reads the
-  dense trajectory, and currently tracks the original beam again as well.
-* On this cheap analytic-quadrupole test, the 20k combined forward+adjoint
-  CPU was about `6.5×` one base run (wall about `10.5×` including the base's
-  fixed launch).  For three parameters, central finite differences would
-  involve six base runs, so the AD advantage at small parameter counts is
-  not dramatic for cheap forward models; the structural advantage is that
-  the number of GPT solves does not grow with the number of parameters
-  (e.g. 10 parameters: two AD solves versus 20 perturbation runs for central
-  differences, or 21 if a separate baseline is counted).
-  The actual break-even depends on the base forward cost and the AD
-  per-solve overhead.  This report does not use finite differences as a
-  production method.
-* The forward memory increase is mostly the 36-per-particle tangent state
-  and solver working storage; the adjoint memory increase is the costates
-  plus the loaded dense trajectory.  For 20k particles the forward peak was
-  ~142 MB and the adjoint ~79 MB, versus ~38 MB for the base process.  The
-  Python driver adds a separate peak of ~190 MB because it parses the full
-  trajectory.
-* Attempting to strip the original particles from the adjoint deck (leaving
-  only a q=0 dummy particle) reduced work but changed GPT's adaptive step
-  control and made gradients inaccurate (e.g. the solenoid case), so that
-  optimization is **not enabled**.  The adjoint currently keeps the beam
-  particles for the same step control as the validated run.
+The adjoint pass uses OpenMP (`backend.threads`; 0 lets GPT choose).  On this
+host (`gptCPUs` default):
+
+| threads | adjoint wall (s) |
+|---:|---:|
+| 1 | 3.67 |
+| 4 | 1.87 |
+| 8 | 1.77 |
+| 0 (GPT default) | 1.42 |
+
+The default is fastest here; the controller uses only the standard OpenMP
+thread-count query supplied by GPT.  For a machine with many cores, this is
+the main tunable knob.
+
+## Process memory and CPU
+
+Windows `psutil` around the 20,000-particle executable, one representative
+run:
+
+| pass | wall (s) | CPU (s) | peak working set (MB) |
+|---|---:|---:|---:|
+| base | 0.36 | 0.30 | 35.9 |
+| forward AD | 2.97 | 1.88 | 136.2 |
+| adjoint | 1.37 | 3.98 | 75.8 |
+
+The forward peak is dominated by 36 tangent values per particle plus solver
+working storage.  The adjoint peak includes the loaded dense trajectory and
+the costate/gradient variables.  CPU time is larger than wall time for the
+adjoint because its per-particle loop runs on multiple threads.
+
+The state-Jacobian file is about `288 bytes × particles` (5.76 MB for
+20,000 particles).  The trajectory file is about `56 bytes × particles ×
+records`; 20,000 particles × 18 records gives about 20.7 MB.  The C++ adjoint
+still needs the dense trajectory; the Python reader now defaults to
+`adjoint.final_record_only = true` and reads only the last record for seeding.
+This reduced the Python e2e peak RSS from about 190 MB (full Python list) to
+about 84 MB in the same 20,000-particle test.
+
+## Pre-optimization reference data (historical)
+
+Before the optimization pass, the same test (single runs) gave:
+
+| particles | base | forward | adjoint | e2e |
+|---:|---:|---:|---:|---:|
+| 2,000 | 0.38 | 0.56 | 0.61 | 1.57 |
+| 20,000 | 0.43 | 2.10 | 2.40 | 7.21 |
+
+At that time the Python driver read every trajectory record; its peak RSS was
+190 MB at 20,000 particles.  These numbers are retained to show the scale, but
+the back-to-back A/B table above is the better comparison because host load
+and compilation changed.
+
+## What did not change
+
+* Normal GPT runs that do not use the AD elements/controller are unaffected;
+  the installed GPT executable is not modified.
+* The method is still one forward + one adjoint solve.  The parameter count
+  does not multiply GPT solves; gradient accumulation is scalar work in the
+  adjoint pass.
+* The adjoint still tracks the original beam in the adjoint deck, because
+  stripping it changed GPT's adaptive step control and degraded gradients.
+  A costate error-control rewrite could remove that cost and is listed in
+  [status.md](status.md).
+* The dense trajectory is still required by the C++ adjoint.  Checkpointing
+  or streaming is future work.
 
 ## Practical guidance
 
-* Use ordinary GPT for the base physics when no derivative is needed.
-* For AD runs with many particles, keep the observation window/`tout`
-  cadence moderate: the dense trajectory and Python read dominate memory and
-  I/O, not just the ODE solve.
-* The symplectic gate currently checks the canonical Jacobian for every
-  particle (36 tangent variables per particle).  Checking a representative
-  subset would reduce this cost, but that API/accuracy trade-off is not in
-  v1.
-* Future optimizations that do not change the method: read only the final
-  trajectory record in the Python driver for seeding (the C++ adjoint still
-  needs the full trajectory), checkpoint/stream the dense trajectory,
-  compute only the 3 spatial Jet directions in the forward pass, and add
-  costate error control so the original beam can be removed from the
-  adjoint deck.
-
-The lightweight benchmark script is [tests/benchmark.py](/home/user/new-tech/gpt/AD/tests/benchmark.py).
-Run it on the normal WSL/Windows host with:
-
-```bash
-python3 tests/benchmark.py --repeats 1
-```
-
-It reports wall times including process launch for the smaller example
-decks.  The 2k/20k data above were collected with a Windows psutil helper
-to obtain process CPU/peak-working-set values.
+* Keep the default `backend.threads = 0` unless you need to cap CPU use.  The
+  single-thread inverse-scaling data above is useful for placing a cap.
+* For large beams, keep the observation window and `tout` cadence moderate;
+  dense trajectory storage and Python parsing were the main memory limits.
+* The lightweight benchmark is [tests/benchmark.py](../tests/benchmark.py).
+  The 2,000/20,000 A/B data above were collected with temporary Windows
+  psutil helpers that are not part of the repository; the method is recorded
+  here.

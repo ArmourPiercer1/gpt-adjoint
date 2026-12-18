@@ -1,0 +1,6 @@
+# Axisymmetric 2D electrostatic map with div(E)=0 and curl(E)=0.
+accuracy(12,12);
+G0 = 1.1;
+setstartpar("beam", 1e-3, 0, -0.02, 0, 0, sqrt(G0^2-1));
+map2D_E("wcs","I","fieldmaps/e2d_linear.gdf","r","z","Er","Ez",1.0);
+tout(2e-10);

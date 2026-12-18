@@ -10,7 +10,8 @@ derivative.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -34,6 +35,29 @@ SUPPORTED: dict[str, SupportedElement] = {
     "barmagnet": SupportedElement("adbarmagnet", ("a", "b", "L", "B"), "barmagnet"),
 }
 
+# Stage-1 field-map support: the map interpolation is read by an AD-enabled
+# copy of GPT's map element.  Field strength and translation offsets are
+# differentiable; the map samples/grid themselves are fixed data.  Rotation
+# (ECS orientation) is intentionally not a parameter yet.  The syntax of the
+# converted element is
+#     admap2D_B(ECS,file,r,z,Br,Bz,Bfac,label,dx,dy,dz)
+# and analogously for map2D_E/map3D_B/map3D_E.
+FIELD_MAPS: dict[str, SupportedElement] = {
+    "map2D_B": SupportedElement("admap2D_B", ("Bfac", "dx", "dy", "dz"), "map2d"),
+    "map2D_E": SupportedElement("admap2D_E", ("Efac", "dx", "dy", "dz"), "map2d"),
+    "map3D_B": SupportedElement("admap3D_B", ("Bfac", "dx", "dy", "dz"), "map3d"),
+    "map3D_E": SupportedElement("admap3D_E", ("Efac", "dx", "dy", "dz"), "map3d"),
+}
+
+# Free-space pairwise electrostatic space charge.  It is an N-body force, so
+# its adjoint couples all particles; it is enabled only for small ensembles
+# (the limit is checked by the C++ controller and documented in
+# docs/space-charge.md).
+SPACE_CHARGE: dict[str, SupportedElement] = {
+    "spacecharge3Dclassic": SupportedElement(
+        "adspacecharge3Dclassic", (), "spacecharge"),
+}
+
 
 # Elements that either generate fields not implemented by the v1 providers or
 # change the particle ensemble in a way that invalidates the v1 adjoint model.
@@ -54,7 +78,7 @@ UNSUPPORTED: set[str] = {
     "TMrectcavity", "trwcell", "trwlinac", "trwlinbm", "unduplan",
     "undueqfo", "GLmm", "wakefield",
     # Space charge / CSR / BEM.
-    "spacecharge3D", "spacecharge3Dclassic", "spacecharge3Dtree",
+    "spacecharge3D", "spacecharge3Dtree",
     "spacecharge3Dmesh", "spacecharge2Dcircle", "spacecharge2Dline",
     "spacechargeP2Pgpu", "csr1d", "BEMcharges", "pointchargeset",
     "pointcharge", "linecharge", "platecharge", "circlecharge",
@@ -79,6 +103,7 @@ class ConvertedDeck:
     selectors: list[str]
     elements: list[dict]
     controller_line: str
+    assets: list[Path] = field(default_factory=list)
 
 
 def _skip_string(text: str, i: int) -> int:
@@ -150,6 +175,71 @@ def _apply_edits(text: str, edits: list[tuple[int, int, str]]) -> str:
     return text
 
 
+def _quoted_strings(text: str) -> list[str]:
+    out: list[str] = []
+    i = 0
+    while i < len(text):
+        if text[i] in "\"'":
+            quote = text[i]
+            i += 1
+            buf: list[str] = []
+            while i < len(text):
+                if text[i] == "\\" and i + 1 < len(text):
+                    buf.append(text[i + 1])
+                    i += 2
+                elif text[i] == quote:
+                    i += 1
+                    break
+                else:
+                    buf.append(text[i])
+                    i += 1
+            out.append("".join(buf))
+        else:
+            i += 1
+    return out
+
+
+def expand_selectors(requested: Sequence[str],
+                     available: Sequence[str]) -> list[str]:
+    """Expand exact names and shell-style wildcards, preserving order.
+
+    Commas are accepted as separators so that a config entry or a single CLI
+    argument can name several selectors.  A wildcard with no match is an error;
+    silently dropping a requested parameter would hide a user mistake.
+    """
+    known = list(available)
+    if not requested:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in requested:
+        for raw in str(item).split(","):
+            pattern = raw.strip()
+            if not pattern:
+                continue
+            if any(ch in pattern for ch in "*?["):
+                matches = [s for s in known if fnmatchcase(s, pattern)]
+                if not matches:
+                    raise DeckConversionError(
+                        f"selector pattern '{pattern}' matched no converted "
+                        f"parameter; available: {sorted(known)}")
+            else:
+                if pattern not in known:
+                    raise DeckConversionError(
+                        f"selector '{pattern}' does not match any converted "
+                        f"element parameter; available: {sorted(known)}")
+                matches = [pattern]
+            for match in matches:
+                if match not in seen:
+                    seen.add(match)
+                    out.append(match)
+    if not out:
+        raise DeckConversionError(
+            f"no differentiable parameters were selected; available: "
+            f"{sorted(known)}")
+    return out
+
+
 def convert_deck(
     input_deck: str | Path,
     *,
@@ -161,6 +251,8 @@ def convert_deck(
     selectors: Sequence[str] | None = None,
     T: float | None = None,
     output_deck: str | Path | None = None,
+    enable_space_charge: bool = False,
+    enable_field_maps: bool = False,
 ) -> ConvertedDeck:
     """Convert *input_deck* and optionally write the result to *output_deck*."""
     if mode not in {"forward", "adjoint"}:
@@ -177,20 +269,48 @@ def convert_deck(
 
     edits: list[tuple[int, int, str]] = []
     elements: list[dict] = []
+    assets: list[Path] = []
     counts: dict[str, int] = {}
     found_selectors: list[str] = []
+    active_supported = dict(SUPPORTED)
+    if enable_field_maps:
+        active_supported.update(FIELD_MAPS)
+    if enable_space_charge:
+        active_supported.update(SPACE_CHARGE)
 
     for kw, kstart, kend, oparen, cparen in list(_iter_calls(text)):
         if kw == "ad":
             raise DeckConversionError(
                 "deck already contains an ad(...) controller; remove it first")
-        if kw in SUPPORTED:
-            spec = SUPPORTED[kw]
+        if kw in active_supported:
+            spec = active_supported[kw]
             count = counts.get(kw, 0) + 1
             counts[kw] = count
             label = f"{spec.label_prefix}{count}"
             edits.append((kstart, kend, spec.ad_name))
-            edits.append((cparen, cparen, f', "{label}"'))
+            if kw in SPACE_CHARGE:
+                raw_args = text[oparen + 1:cparen].strip()
+                if raw_args and raw_args.strip('"') not in {"DoublePrecision"}:
+                    raise DeckConversionError(
+                        "spacecharge3Dclassic precision options other than "
+                        "DoublePrecision are not supported by the AD element")
+                edits.append((oparen + 1, cparen, f'"{label}"'))
+            elif kw in FIELD_MAPS:
+                edits.append((cparen, cparen,
+                              f', "{label}", 0, 0, 0'))
+                strings = _quoted_strings(text[oparen + 1:cparen])
+                # The ECS itself contributes several quoted tokens ("wcs",
+                # "I", ...).  Field-map files are GDF paths; identify that
+                # argument by its extension rather than by a fixed token
+                # position.
+                for token in strings:
+                    if token.lower().endswith(".gdf"):
+                        asset = Path(token)
+                        if asset not in assets:
+                            assets.append(asset)
+                        break
+            else:
+                edits.append((cparen, cparen, f', "{label}"'))
             elements.append({
                 "keyword": kw,
                 "ad_name": spec.ad_name,
@@ -199,24 +319,39 @@ def convert_deck(
             })
             for p in spec.params:
                 found_selectors.append(f"{label}.{p}")
+        elif kw in FIELD_MAPS:
+            raise DeckConversionError(
+                f"field map '{kw}' requires features.field_maps=true or "
+                "--enable-fieldmaps; stage-1 supports map2D_B/E and "
+                "map3D_B/E with fixed map data and differentiable "
+                "field-scale/translation parameters")
+        elif kw in SPACE_CHARGE:
+            raise DeckConversionError(
+                f"space charge '{kw}' requires features.space_charge=true "
+                "or --enable-spacecharge (experimental: free-space "
+                "spacecharge3Dclassic only)")
+        elif kw == "spacecharge3D":
+            raise DeckConversionError(
+                "spacecharge3D is not supported by the AD gate: its "
+                "relativistic pairwise self-field includes a velocity-"
+                "dependent magnetic self-field that is not represented by "
+                "the current canonical-momentum conversion. Use "
+                "spacecharge3Dclassic for the supported free-space "
+                "electrostatic model, or keep the stock GPT run for "
+                "spacecharge3D without AD")
         elif kw in UNSUPPORTED:
             raise DeckConversionError(
-                f"unsupported element '{kw}' for GPT AD v1; the first version "
-                "only supports field-element input-function parameters of "
-                "quadrupole/solenoid/erect/ezgauss/bzgauss/bzsolenoid/"
-                "sextupole/magdipole/barmagnet and rejects BEM, CSR, field "
-                "maps, RF cavities, space charge and particle-loss elements")
+                f"unsupported element '{kw}' for GPT AD; supported model "
+                "elements are quadrupole/solenoid/erect/ezgauss/bzgauss/"
+                "bzsolenoid/sextupole/magdipole/barmagnet, plus opt-in "
+                "map2D_B/E, map3D_B/E and spacecharge3Dclassic; BEM, CSR, "
+                "other space-charge models, RF cavities and particle-loss "
+                "elements are rejected")
 
     if default_selectors:
         selectors = found_selectors
     else:
-        # Validate user selectors against the converted labels.
-        known = set(found_selectors)
-        for s in selectors:
-            if s not in known:
-                raise DeckConversionError(
-                    f"selector '{s}' does not match any converted element "
-                    f"parameter; available: {sorted(known)}")
+        selectors = expand_selectors(selectors, found_selectors)
 
     text = _apply_edits(text, edits)
 
@@ -236,7 +371,6 @@ def convert_deck(
         extra = (
             "\n# --- GPT AD adjoint driver ---\n"
             f"tmax = {float(T):.17g};\n"
-            'setstartpar("ad_dummy",0,0,0,0,0,0,1,0,1);\n'
             f"tout({float(T):.17g});\n"
         )
     else:
@@ -244,7 +378,7 @@ def convert_deck(
     out_text = text.rstrip() + "\n\n" + controller + "\n" + extra
 
     converted = ConvertedDeck(out_text, mode, list(selectors), elements,
-                              controller)
+                              controller, assets)
     if output_deck is not None:
         Path(output_deck).write_text(out_text, encoding="utf-8")
     return converted

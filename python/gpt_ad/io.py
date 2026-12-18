@@ -39,7 +39,15 @@ class Trajectory:
         return self.states[-1], self.alive[-1], self.times[-1]
 
 
-def read_trajectory(path: str | Path) -> Trajectory:
+def read_trajectory(path: str | Path, *, final_only: bool = False) -> Trajectory:
+    """Read a GPT-AD trajectory.
+
+    ``final_only=True`` validates the header and reads only the last dense
+    record.  The adjoint C++ controller still needs every record, but the
+    Python driver only needs the terminal state for the seed; avoiding a
+    Python list for every frame cuts driver memory and import time
+    substantially for long runs.
+    """
     data = Path(path).read_bytes()
     if len(data) < 8 or data[:8] != TRAJ_MAGIC:
         raise ValueError(f"{path}: not a GPT AD trajectory file")
@@ -66,10 +74,20 @@ def read_trajectory(path: str | Path) -> Trajectory:
         q.append(qq)
         m.append(mm)
         ids.append(pid)
+    record_size = 8 + npar * 56
+    remaining = len(data) - off
+    if remaining < 0 or remaining % record_size != 0:
+        raise ValueError(f"{path}: truncated or malformed trajectory records")
+    nrec = remaining // record_size
+    if nrec == 0:
+        raise ValueError(f"{path}: trajectory contains no records")
+    if final_only:
+        off += (nrec - 1) * record_size
+        nrec = 1
     times: list[float] = []
     alive: list[list[bool]] = []
     states: list[list[list[float]]] = []
-    while off < len(data):
+    for _ in range(nrec):
         (t,) = struct.unpack_from("<d", data, off)
         off += 8
         a_rec: list[bool] = []
@@ -94,17 +112,34 @@ def read_state_jacobian(path: str | Path) -> dict:
     off = 8
     version, npar = struct.unpack_from("<ii", data, off)
     off += 8
-    (T,) = struct.unpack_from("<d", data, off)
-    off += 8
+    if version == 2:
+        ncols, = struct.unpack_from("<i", data, off)
+        off += 4
+        (T,) = struct.unpack_from("<d", data, off)
+        off += 8
+        nrows = 6 * npar
+        if ncols != nrows:
+            raise ValueError(
+                f"{path}: coupled Jacobian should be square, got "
+                f"{nrows}x{ncols}")
+        vals = struct.unpack_from(f"<{nrows * ncols}d", data, off)
+        M = [list(vals[r * ncols:(r + 1) * ncols]) for r in range(nrows)]
+        if off + 8 * nrows * ncols != len(data):
+            raise ValueError(f"{path}: trailing bytes in coupled Jacobian")
+        return {"version": 2, "coupled": True, "npar": npar,
+                "ncols": ncols, "T": T, "global_matrix": M}
     if version != 1:
         raise ValueError(f"{path}: unsupported Jacobian version {version}")
+    (T,) = struct.unpack_from("<d", data, off)
+    off += 8
     mats: list[list[list[float]]] = []
     for _ in range(npar):
         M = [list(struct.unpack_from("<6d", data, off + 8 * (c * 6)))
              for c in range(6)]
         off += 36 * 8
         mats.append(M)
-    return {"npar": npar, "T": T, "matrices": mats}
+    return {"version": 1, "coupled": False, "npar": npar, "ncols": 6,
+            "T": T, "matrices": mats}
 
 
 def write_seed(path: str | Path, grad: Sequence[Sequence[float]]) -> None:
@@ -138,4 +173,3 @@ def read_gradient(path: str | Path) -> dict:
             meta["param_names"].append(name)
             meta["values"][name] = val
     return meta
-

@@ -5,14 +5,20 @@ description: Use when checking or diagnosing whether a GPT particle transport is
 
 # gpt-symplectic — standalone canonical symplectic checker
 
-The checker is part of `/home/user/new-tech/gpt/AD`.  It computes the canonical
-6D transport Jacobian
+The checker is part of `/home/user/new-tech/gpt/AD`.  For uncoupled particles it
+computes the canonical 6D transport Jacobian
 `M = d(x,y,z,Px,Py,Pz)_final / d(x,y,z,Px,Py,Pz)_initial`
 and reports
 `E = M^T Omega M - Omega`, with
 `Omega = [[0,I],[-I,0]]`, plus `det(M)`.  It does not rely on `det(M)=1`
 alone: a volume-preserving but non-symplectic map (e.g. a Boris step) is
 correctly rejected.
+
+For the opt-in free-space `spacecharge3Dclassic` path the checker instead uses
+the full `(6N)×(6N)` N-body canonical map, because particles are coupled and
+independent 6×6 checks would not validate the transport.  The matrix ordering
+is `(r_1,p_1,r_2,p_2,...)`; the symplectic form is the direct sum of the N
+single-particle forms.  The report includes `dimension`.
 
 ## Important: GPT momentum is mechanical
 
@@ -106,9 +112,14 @@ The adjoint workflow calls the same checker and returns
 
 ## Limits
 
-- The tangent check uses the AD-enabled v1 field elements; BEM/CSR, field
-  maps, RF cavities, space charge, and particle-loss/scattering elements are
-  rejected.
+- The tangent check uses the AD-enabled field elements, plus the opt-in
+  `spacecharge3Dclassic` and static `map2D/3D` field-map paths.  BEM/CSR,
+  other space-charge models, 1D maps, RF cavities, and particle-loss/
+  scattering elements are rejected.  Field-map and space-charge gates may
+  reject a model whose interpolated/truncated field is not Hamiltonian enough
+  for the requested tolerance.
+- The coupled N-body gate and the current canonical form assume a common
+  particle mass (future work for mixed-species beams).
 - The GDF ensemble-fit check assumes a linear map over the sampled beam.
 - The checker diagnoses the canonical transport map.  Passing does not prove
   the adjoint derivative is physically correct; it is one necessary numerical

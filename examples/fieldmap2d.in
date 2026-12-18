@@ -1,0 +1,6 @@
+# Axisymmetric 2D magnetic map, Br = -b r/2 and Bz = a + b z.
+accuracy(12,12);
+G0 = 1.1;
+setstartpar("beam", 1e-3, 0, -0.02, 0, 0, sqrt(G0^2-1));
+map2D_B("wcs","I","fieldmaps/b2d_linear.gdf","r","z","Br","Bz",1.0);
+tout(5e-10);

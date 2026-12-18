@@ -1,0 +1,8 @@
+# 3D magnetic field-map quadrupole.  The map is a fixed data file; the AD
+# parameters are Bfac (field strength) and dx/dy/dz (local map translations).
+# Use --field-maps (or features.field_maps = true) to enable.
+accuracy(12,12);
+G0 = 1.1;
+setstartpar("beam", 1e-3, 0, -0.02, 0, 0, sqrt(G0^2-1));
+map3D_B("wcs","I","fieldmaps/b3d_quad.gdf","x","y","z","Bx","By","Bz",1.0);
+tout(5e-10);

@@ -1,5 +1,9 @@
 # GPT 3.55 Custom Elements 可行性核实报告
 
+> 说明：本文件记录项目最初的自定义元素可行性核实（当时尚无 AD 实现）。
+> 当前的产品状态、已支持/未支持能力和实现范围请以
+> [`../docs/status.md`](../docs/status.md) 为准。
+
 - 时间：2026-12-18
 - 目标环境：WSL2（Ubuntu 24.04.5 LTS）下的 Windows 宿主机
 - GPT 安装：`C:\Program Files\General Particle Tracer`（`readme.txt` 版本 **3.55,1**，二进制日期 2024-10-14）

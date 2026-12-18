@@ -20,6 +20,33 @@ def omega6() -> list[list[float]]:
 OMEGA = omega6()
 
 
+def omega(dimension: int) -> list[list[float]]:
+    """Canonical symplectic form for a phase-space matrix.
+
+    The single-particle case is the usual 6x6 form.  A coupled N-body matrix
+    has dimension ``6*N`` and ordering ``(r_1,p_1,r_2,p_2,...)``; its symplectic
+    form is the direct sum of N single-particle 6x6 forms.  For non-multiples
+    of six the function falls back to the standard ``(q...,p...)`` ordering.
+    """
+    if dimension % 2:
+        raise ValueError("symplectic dimension must be even")
+    if dimension % 6 == 0:
+        O = [[0.0] * dimension for _ in range(dimension)]
+        J = omega6()
+        for particle in range(dimension // 6):
+            base = 6 * particle
+            for i in range(6):
+                for j in range(6):
+                    O[base + i][base + j] = J[i][j]
+        return O
+    n = dimension // 2
+    O = [[0.0] * dimension for _ in range(dimension)]
+    for i in range(n):
+        O[i][n + i] = 1.0
+        O[n + i][i] = -1.0
+    return O
+
+
 def matmul(A, B):
     n = len(A)
     m = len(B[0])
@@ -62,13 +89,15 @@ def determinant(A) -> float:
 
 def metrics_for_matrix(M: Sequence[Sequence[float]]) -> dict:
     Mt = transpose(M)
-    E = [[0.0] * 6 for _ in range(6)]
-    for i in range(6):
-        for j in range(6):
-            E[i][j] = sum(Mt[i][k] * sum(OMEGA[k][l] * M[l][j]
-                                          for l in range(6))
-                          for k in range(6)) - OMEGA[i][j]
-    om_norm = frobenius(OMEGA)
+    n = len(M)
+    O = omega(n)
+    E = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            E[i][j] = sum(Mt[i][k] * sum(O[k][l] * M[l][j]
+                                          for l in range(n))
+                          for k in range(n)) - O[i][j]
+    om_norm = frobenius(O)
     f = frobenius(E)
     return {
         "max_abs": maxabs(E),
@@ -90,6 +119,7 @@ class SymplecticReport:
     det_min: float
     det_max: float
     per_particle: list[dict]
+    dimension: int = 6
 
     def as_dict(self) -> dict:
         return {
@@ -101,6 +131,7 @@ class SymplecticReport:
             "relative": self.relative,
             "det_min": self.det_min,
             "det_max": self.det_max,
+            "dimension": self.dimension,
             "per_particle": [
                 {k: v for k, v in d.items() if k != "matrix"}
                 for d in self.per_particle
@@ -110,14 +141,25 @@ class SymplecticReport:
 
 def check_matrices(matrices: Sequence[Sequence[Sequence[float]]],
                    *, T: float | None = None, tol: float = 1e-5) -> SymplecticReport:
+    """Check one or more canonical transport matrices.
+
+    For an uncoupled ensemble the matrices are the individual 6x6 maps.  A
+    coupled N-body space-charge run stores one ``(6N)x(6N)`` matrix; in that
+    case pass it as the single-element list.  The matrix ordering is
+    ``(r_1,p_1,r_2,p_2,...)``.
+    """
     per = []
+    dims = set()
     for i, M in enumerate(matrices):
         d = metrics_for_matrix(M)
+        dims.add(len(M))
         d["particle"] = i
         d["ok"] = d["relative"] <= tol
         per.append(d)
     if not per:
         raise ValueError("no transport matrices to check")
+    if len(dims) != 1:
+        raise ValueError("all transport matrices must have the same dimension")
     rel = max(d["relative"] for d in per)
     return SymplecticReport(
         ok=all(d["ok"] for d in per),
@@ -129,11 +171,14 @@ def check_matrices(matrices: Sequence[Sequence[Sequence[float]]],
         det_min=min(d["det"] for d in per),
         det_max=max(d["det"] for d in per),
         per_particle=per,
+        dimension=dims.pop(),
     )
 
 
 def check_jacobian_file(path: str | Path, *, tol: float = 1e-5) -> SymplecticReport:
     data = read_state_jacobian(path)
+    if data.get("coupled"):
+        return check_matrices([data["global_matrix"]], T=data["T"], tol=tol)
     return check_matrices(data["matrices"], T=data["T"], tol=tol)
 
 

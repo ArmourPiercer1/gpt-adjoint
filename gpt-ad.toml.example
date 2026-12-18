@@ -1,0 +1,25 @@
+# Copy to gpt-ad.toml to make these settings the default for this checkout.
+# All switches are optional.  The two feature opt-ins change the AD model, so
+# they are deliberately off by default.
+
+[backend]
+# exe = "C:/path/to/gpt_ad.exe"     # otherwise GPT_AD_EXE or the repo build
+timeout = 0                          # seconds; 0 means no timeout
+threads = 0                          # 0 = let GPT/OpenMP choose
+
+[symplectic]
+enabled = true                       # false disables the gate (not recommended)
+tol = 1e-5
+
+[features]
+space_charge = false                 # experimental: spacecharge3Dclassic only
+field_maps = false                   # experimental: static map2D/map3D elements
+
+[adjoint]
+final_record_only = true             # Python driver reads only the last frame
+
+[selectors]
+# Leave empty to differentiate every differentiable parameter of every
+# converted element.  Entries may be exact ("quad1.G") or shell-style
+# wildcards ("quad*.G", "*.G").
+parameters = []

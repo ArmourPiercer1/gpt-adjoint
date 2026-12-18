@@ -23,9 +23,15 @@ can be used through a callable.
    ```bash
    ls /home/user/new-tech/gpt/AD/gpt-ad/build/bin/gpt_ad.exe
    ```
-   If missing, rebuild (see `/home/user/new-tech/gpt/AD/README.md` and
-   `gpt-ad/build/build_ad.bat`).  The build uses a private copy under
-   `gpt-ad/build`; the installed GPT is not modified.
+   If missing, recreate the private build tree from a licensed GPT
+   installation:
+   ```bash
+   python3 gpt-ad/bootstrap_build.py \
+       --gpt-root "/mnt/c/Program Files/General Particle Tracer"
+   bash gpt-ad/build.sh
+   ```
+   The build uses a private copy under `gpt-ad/build`; the installed GPT is
+   not modified.  Proprietary GPT libraries are not committed.
 2. Run from the project root and put the package on `PYTHONPATH`:
    ```bash
    cd /home/user/new-tech/gpt/AD
@@ -35,15 +41,31 @@ can be used through a callable.
    The converter appends labels, renames supported elements to `ad*`, appends
    the `ad(...)` controller, and rejects unsupported solvers.
 
-## Supported v1 field elements
+Configuration is available through `--config`, `GPT_AD_CONFIG`,
+`gpt-ad.toml`, and the keys in [docs/configuration.md](../../docs/configuration.md).
+Selectors can be exact names or wildcards such as `quad*.G`, and a default
+list can be placed in `[selectors] parameters`.
+
+## Supported elements
 
 `quadrupole`, `solenoid`, `erect`, `ezgauss`, `bzgauss`, `bzsolenoid`,
 `sextupole`, `magdipole`, `barmagnet`.
 
-Only their scalar input-function parameters are differentiated.  Element
-positions/orientations, initial-distribution parameters, and BEM/CSR, field
-maps, RF cavities, space charge, and particle-loss/scattering elements are
-outside v1; the converter fails closed on them.
+Only their scalar input-function parameters are differentiated.  Optional
+extensions (both off by default) are:
+
+* `spacecharge3Dclassic` — free-space N-body electrostatic space charge with
+  the full coupled adjoint, limited to 64 particles (`--space-charge`);
+* `map2D_B/E`, `map3D_B/E` — static field maps with fixed map data, treating
+  `Bfac`/`Efac`, `dx`, `dy`, `dz` as differentiable (`--field-maps`).
+
+General element positions/orientations, initial-distribution parameters,
+`spacecharge3D` (relativistic pairwise), `spacecharge3Dmesh/tree`, 1D maps,
+BEM/CSR, RF cavities, and particle-loss/scattering elements remain
+unsupported; the converter fails closed on them.  See
+[docs/status.md](../../docs/status.md),
+[docs/space-charge.md](../../docs/space-charge.md), and
+[docs/field-maps.md](../../docs/field-maps.md).
 
 **Use smooth field models.**  Hard-edge variants (a `quadrupole` without
 `b1`, `sextupole`, hard-edged `barmagnet`, or an `erect` the particle crosses
@@ -136,12 +158,15 @@ use `det(J)=1` on the raw `(x,GB)` map as a symplectic test.
 
 ## Speed and memory
 
-Do not confuse "two GPT solves" with "two base-run costs".  On a measured
-20,000-particle, 18-record fringe-quadrupole test, base/forward/adjoint wall
-times were roughly `0.43 / 2.10 / 2.40 s` and Windows peak working sets were
-`38 / 142 / 79 MB`; the Python driver added about `190 MB` because it reads
-the dense trajectory.  Normal GPT runs without AD elements/controller are
-unaffected.  Details and scaling formulas: [docs/performance.md](../../docs/performance.md).
+Do not confuse "two GPT solves" with "two base-run costs".  In the final
+back-to-back 20,000-particle, 18-record fringe-quadrupole comparison, the
+forward pass went from 3.70 s to 2.82 s and the adjoint pass from 2.86 s to
+1.51 s; Python e2e went from 7.69 s to 5.83 s.  Peak Windows working sets were
+about 36 / 136 / 76 MB (base/forward/adjoint).  The Python driver now defaults
+to reading only the final trajectory record for the seed, reducing its e2e
+peak RSS from about 190 MB to about 84 MB.  Normal GPT runs without AD
+elements/controller are unaffected.  Details and thread scaling:
+[docs/performance.md](../../docs/performance.md).
 
 ## Validation reference
 
@@ -157,12 +182,19 @@ The project was checked against GPT's own base map and central differences
 - Quadrupole canonical symplectic error: default accuracy `8.88e-5` relative;
   `accuracy(10,10)` `1.26e-8`; `accuracy(12,12)` `1.42e-10` (20-particle beam).
   The gate refuses the default-accuracy run at `tol=1e-5`.
+- Free-space space charge (`spacecharge3Dclassic`, 2 particles): the full
+  12×12 gate passed at relative `5.4e-8`; `d rms_x/dG` was
+  `3.7567e-7`, matching a central difference.
+- `map3D_B` linear quadrupole: `d mean_x/dBfac = 5.1247e-3`,
+  `d mean_x/ddx = -3.7021`; 2D magnetic/electric maps also pass.
 
 ## Files
 
 - Wrapper: `skills/gpt-ad/scripts/gpt_ad.py`
 - C++ element/controller sources: `gpt-ad/src/`
-- Build tree and executable: `gpt-ad/build/`
+- Build support: `gpt-ad/build_support/`; recreate the ignored private tree
+  with `gpt-ad/bootstrap_build.py`
 - Python package: `python/gpt_ad/`
 - Examples: `examples/`
-- Method/design notes: `README.md`, `docs/`
+- Status/config/features: `docs/status.md`, `docs/configuration.md`,
+  `docs/space-charge.md`, `docs/field-maps.md`

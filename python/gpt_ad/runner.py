@@ -51,6 +51,7 @@ def run_gpt_ad(
     output: str = "ad_out.gdf",
     exe: str | Path | None = None,
     extra_args: Sequence[str] = (),
+    threads: int = 0,
     timeout: float | None = None,
     gdf: bool = True,
 ) -> RunResult:
@@ -72,6 +73,8 @@ def run_gpt_ad(
     cli = []
     if gdf:
         cli += ["-o", output]
+    if threads and int(threads) > 0:
+        cli += ["-j", str(int(threads))]
     cli.append(deck.name)
     cli += [str(a) for a in extra_args]
 

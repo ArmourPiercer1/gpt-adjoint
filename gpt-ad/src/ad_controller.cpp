@@ -9,6 +9,11 @@
 #include "ad_gpt.h"
 #include "ad_runtime.h"
 #include "ad_physics.h"
+#include "ad_spacecharge.h"
+
+#ifndef AD_MAX_SPACECHARGE_PARTICLES
+#define AD_MAX_SPACECHARGE_PARTICLES 64
+#endif
 
 #ifndef AD_RAW_TANGENT
 #define AD_RAW_TANGENT 0
@@ -59,6 +64,11 @@ struct ADController
   int nparams = 0;
   int npar = 0;
   bool initialized = false;
+  bool coupled = false;       // N-body space-charge map / adjoint
+  int ncols = 6;              // tangent columns (6 or 6*npar)
+  std::vector<int> adj_par_idx; // trajectory particle -> current pars index
+  std::vector<double> zbase;    // scratch for coupled adjoint interpolation
+  std::vector<unsigned char> zalive;
   std::vector<int> odeoffs;
 
   int offset_state = -1;
@@ -337,6 +347,53 @@ static void ad_write_jacobian(ADController *c)
   FILE *f = std::fopen(c->aux_path.c_str(), "wb");
   if (!f) { gptwarning("ad: cannot write state Jacobian file '%s'\n",
                         c->aux_path.c_str()); return; }
+  if (c->coupled)
+  {
+    const int ncols = 6 * c->npar;
+    int version = 2;
+    int ncols_hdr = ncols;
+    fwrite(AD_MAGIC_JAC, 1, sizeof(AD_MAGIC_JAC), f);
+    fwrite(&version, sizeof(int), 1, f);
+    fwrite(&c->npar, sizeof(int), 1, f);
+    fwrite(&ncols_hdr, sizeof(int), 1, f);
+    fwrite(&c->last_t, sizeof(double), 1, f);
+    // Row-major (6N)x(6N) mechanical->canonical transport map.  Each target
+    // particle's final momentum is P_i = p_i + k_i A(r_i); the top rows are
+    // unchanged.  The columns were initialized in canonical variables.
+    for (int i = 0; i < c->npar; ++i)
+    {
+      double rfinal[3] = {0,0,0};
+      if (i < (int)c->odeoffs.size())
+        for (int k = 0; k < 3; ++k)
+          rfinal[k] = odeinfo.x[c->odeoffs[i] + k];
+      double Af[3], dAf[3][3];
+      ad_A_grad(rfinal, c->last_t, Af, dAf);
+      const double kfac = c->qpar[i] / (c->mpar[i] * gpt_c);
+      for (int cidx = 0; cidx < 6; ++cidx)
+      {
+        for (int col = 0; col < ncols; ++col)
+        {
+          const int base = c->offset_state + (i * ncols + col) * 6;
+          double out = 0.0;
+          if (base >= 0 && base + 6 <= (int)odeinfo.x.size())
+          {
+            out = odeinfo.x[base + cidx];
+            if (cidx >= 3)
+            {
+              double add = 0.0;
+              for (int j = 0; j < 3; ++j)
+                add += dAf[cidx - 3][j] * odeinfo.x[base + j];
+              out += kfac * add;
+            }
+          }
+          fwrite(&out, sizeof(double), 1, f);
+        }
+      }
+    }
+    std::fclose(f);
+    return;
+  }
+
   int version = 1;
   fwrite(AD_MAGIC_JAC, 1, sizeof(AD_MAGIC_JAC), f);
   fwrite(&version, sizeof(int), 1, f);
@@ -491,6 +548,108 @@ static bool ad_state_at(const ADController *c, int i, double t, double z[6])
   return true;
 }
 
+// Interpolation data shared by all particles at one fpr call.  The bracket and
+// the four-point Lagrange weights depend only on the global time, not on the
+// particle; computing them once per RHS is a large saving for N-body beams.
+struct ADInterp
+{
+  int j = 0;
+  int j1 = 0;
+  int idx[4] = {0, 0, 0, 0};
+  double wc[4] = {0.0, 0.0, 0.0, 0.0};
+  double wl = 0.0;
+  bool at_start = false;
+  bool at_end = false;
+  bool cubic_ok = false;
+};
+
+static bool ad_interp_prepare(const ADController *c, double t, ADInterp &ip)
+{
+  if (c->times.empty()) return false;
+  if (t <= c->times.front())
+  {
+    ip.at_start = true;
+    ip.j = 0;
+    return true;
+  }
+  if (t >= c->times.back())
+  {
+    ip.at_end = true;
+    ip.j = (int)c->times.size() - 1;
+    return true;
+  }
+  ip.j = 0;
+  if (!ad_bracket(c, t, ip.j)) return false;
+  const int nr = (int)c->times.size();
+  ip.j1 = ip.j + 1;
+  if (ip.j1 >= nr) ip.j1 = nr - 1;
+  const double t0 = c->times[ip.j], t1 = c->times[ip.j1];
+  const double den = t1 - t0;
+  ip.wl = (std::fabs(den) > 1e-300) ? (t - t0) / den : 0.0;
+  ip.idx[0] = ip.j - 1;
+  ip.idx[1] = ip.j;
+  ip.idx[2] = ip.j1;
+  ip.idx[3] = ip.j + 2;
+  ip.cubic_ok = (ip.j - 1 >= 0 && ip.j + 2 < nr);
+  if (ip.cubic_ok)
+  {
+    for (int a = 0; a < 4 && ip.cubic_ok; ++a)
+      for (int b = a + 1; b < 4; ++b)
+        if (c->times[ip.idx[a]] == c->times[ip.idx[b]]) ip.cubic_ok = false;
+    if (ip.cubic_ok)
+      for (int a = 0; a < 4; ++a)
+      {
+        double w = 1.0;
+        for (int b = 0; b < 4; ++b)
+          if (a != b)
+            w *= (t - c->times[ip.idx[b]]) /
+                 (c->times[ip.idx[a]] - c->times[ip.idx[b]]);
+        ip.wc[a] = w;
+      }
+  }
+  return true;
+}
+
+static bool ad_state_at_prepared(const ADController *c, const ADInterp &ip,
+                                 int i, double z[6])
+{
+  if (ip.at_start || ip.at_end)
+  {
+    const int j = ip.j;
+    if (!c->alive[(size_t)j * c->npar + i]) return false;
+    for (int k = 0; k < 6; ++k)
+      z[k] = c->states[((size_t)j * c->npar + i) * 6 + k];
+    return true;
+  }
+  const bool a0 = c->alive[(size_t)ip.j * c->npar + i] != 0;
+  const bool a1 = c->alive[(size_t)ip.j1 * c->npar + i] != 0;
+  if (!a0 || !a1) return false;
+  if (ip.cubic_ok)
+  {
+    bool all_alive = true;
+    for (int a = 0; a < 4; ++a)
+      if (!c->alive[(size_t)ip.idx[a] * c->npar + i]) { all_alive = false; break; }
+    if (all_alive)
+    {
+      for (int k = 0; k < 6; ++k)
+      {
+        double val = 0.0;
+        for (int a = 0; a < 4; ++a)
+          val += ip.wc[a] * c->states[((size_t)ip.idx[a] * c->npar + i) * 6 + k];
+        z[k] = val;
+      }
+      return true;
+    }
+  }
+  for (int k = 0; k < 6; ++k)
+  {
+    const double v0 = c->states[((size_t)ip.j * c->npar + i) * 6 + k];
+    const double v1 = c->states[((size_t)ip.j1 * c->npar + i) * 6 + k];
+    z[k] = v0 + ip.wl * (v1 - v0);
+  }
+  return true;
+}
+
 static void ad_init_forward(ADController *c, struct odeinfo *oi, double t)
 {
   c->traj_fp = std::fopen(c->traj_path.c_str(), "wb");
@@ -501,25 +660,27 @@ static void ad_init_forward(ADController *c, struct odeinfo *oi, double t)
 
   if (c->npar > 0)
   {
-    const int total = 36 * c->npar;
+    const int ncols = c->coupled ? 6 * c->npar : 6;
+    c->ncols = ncols;
+    const int total = 6 * c->npar * ncols;
     const int rc = odeaddvar(oi, total, &c->offset_state);
     if (rc) gpterror("ad: odeaddvar failed for state tangents\n");
-    for (int i = 0; i < c->npar; ++i)
+    if (c->coupled)
     {
-      // Integrate the tangent equations in canonical variables.  GPT's GB is
-      // the mechanical momentum; the canonical momentum is
-      // P = GB + (q/(m c)) A.  Starting from T0^{-1} e_a and applying Tf at
-      // the end gives the canonical transport Jacobian.
-      const double r0[3] = {
-        oi->x[c->odeoffs[i] + 0],
-        oi->x[c->odeoffs[i] + 1],
-        oi->x[c->odeoffs[i] + 2]
-      };
-      double A0[3], dA0[3][3];
-      ad_A_grad(r0, pars[i].tstart, A0, dA0);
-      const double kfac = c->qpar[i] / (c->mpar[i] * gpt_c);
-      for (int a = 0; a < 6; ++a)
+      // Coupled N-body map: one tangent vector per global initial canonical
+      // coordinate.  Columns are ordered (particle, local component).
+      for (int col = 0; col < ncols; ++col)
       {
+        const int ip = col / 6;
+        const int a = col % 6;
+        const double r0[3] = {
+          oi->x[c->odeoffs[ip] + 0],
+          oi->x[c->odeoffs[ip] + 1],
+          oi->x[c->odeoffs[ip] + 2]
+        };
+        double A0[3], dA0[3][3];
+        ad_A_grad(r0, pars[ip].tstart, A0, dA0);
+        const double kfac = c->qpar[ip] / (c->mpar[ip] * gpt_c);
         double v[6] = {0,0,0,0,0,0};
 #if AD_RAW_TANGENT
         v[a] = 1.0;
@@ -534,8 +695,47 @@ static void ad_init_forward(ADController *c, struct odeinfo *oi, double t)
           v[a] = 1.0;
         }
 #endif
-        for (int k = 0; k < 6; ++k)
-          oi->x[c->offset_state + i * 36 + a * 6 + k] = v[k];
+        for (int i = 0; i < c->npar; ++i)
+          for (int k = 0; k < 6; ++k)
+            oi->x[c->offset_state + (i * ncols + col) * 6 + k] =
+                (i == ip ? v[k] : 0.0);
+      }
+    }
+    else
+    {
+      for (int i = 0; i < c->npar; ++i)
+      {
+        // Integrate the tangent equations in canonical variables.  GPT's GB is
+        // the mechanical momentum; the canonical momentum is
+        // P = GB + (q/(m c)) A.  Starting from T0^{-1} e_a and applying Tf at
+        // the end gives the canonical transport Jacobian.
+        const double r0[3] = {
+          oi->x[c->odeoffs[i] + 0],
+          oi->x[c->odeoffs[i] + 1],
+          oi->x[c->odeoffs[i] + 2]
+        };
+        double A0[3], dA0[3][3];
+        ad_A_grad(r0, pars[i].tstart, A0, dA0);
+        const double kfac = c->qpar[i] / (c->mpar[i] * gpt_c);
+        for (int a = 0; a < 6; ++a)
+        {
+          double v[6] = {0,0,0,0,0,0};
+#if AD_RAW_TANGENT
+          v[a] = 1.0;
+#else
+          if (a < 3)
+          {
+            v[a] = 1.0;
+            for (int k = 0; k < 3; ++k) v[3 + k] = -kfac * dA0[k][a];
+          }
+          else
+          {
+            v[a] = 1.0;
+          }
+#endif
+          for (int k = 0; k < 6; ++k)
+            oi->x[c->offset_state + (i * 6 + a) * 6 + k] = v[k];
+        }
       }
     }
   }
@@ -551,6 +751,25 @@ static void ad_init_adjoint(ADController *c, struct odeinfo *oi)
     gpterror("ad: cannot read forward trajectory '%s'\n", c->traj_path.c_str());
   if (!ad_load_seed(c))
     gpterror("ad: cannot read adjoint seed '%s'\n", c->aux_path.c_str());
+  if (c->coupled)
+  {
+    if (c->npar > AD_MAX_SPACECHARGE_PARTICLES)
+      gpterror("ad: N-body space-charge adjoint supports at most %d particles "
+               "(got %d)", AD_MAX_SPACECHARGE_PARTICLES, c->npar);
+    c->adj_par_idx.assign((size_t)c->npar, -1);
+    for (int i = 0; i < c->npar; ++i)
+    {
+      for (int k = 0; k < (int)pars.size(); ++k)
+        if (pars[k].ID == c->pids[i])
+        {
+          c->adj_par_idx[i] = k;
+          break;
+        }
+      if (c->adj_par_idx[i] < 0)
+        gpterror("ad: cannot map forward particle ID %d to the adjoint deck",
+                 c->pids[i]);
+    }
+  }
 
   // Make the simulation stop at the forward final time.  The Python driver
   // also writes tmax=T into the adjoint deck; this is a safety net.
@@ -581,10 +800,15 @@ static void ad_ini(double t, double dt, struct odeinfo *oi, ADController *c)
   (void)dt;
   if (c->initialized) return;
   c->initialized = true;
+  c->coupled = ad_spacecharge_active();
   c->npar = (int)pars.size();
   if (c->npar <= 0) c->npar = numpar;
   if (c->npar <= 0)
     gpterror("ad: no particles present at the first simulation step\n");
+  if (c->coupled && c->mode == "forward" &&
+      c->npar > AD_MAX_SPACECHARGE_PARTICLES)
+    gpterror("ad: N-body space-charge adjoint supports at most %d particles "
+             "(got %d)", AD_MAX_SPACECHARGE_PARTICLES, c->npar);
 
   ad_resolve_selectors(c);
   ad_allocate_buffers(c->npar);
@@ -611,6 +835,97 @@ static void ad_forward_fpr(double t, const double *x, double *p,
 {
   (void)t;
   if (!c->initialized || c->npar <= 0) return;
+  if (c->coupled)
+  {
+    const int N = c->npar;
+    const int ncols = c->ncols;
+#ifdef AD_OMP_FORWARD
+#pragma omp parallel for schedule(static) num_threads(gptCPUs) if(gptCPUs>1 && N>8)
+#endif
+    for (int i = 0; i < N; ++i)
+    {
+      const int base_i = c->offset_state + i * ncols * 6;
+      if (!pars[i].alive)
+      {
+        for (int k = 0; k < ncols * 6; ++k) p[base_i + k] = 0.0;
+        continue;
+      }
+
+      const double *z = x + pars[i].odeoff;
+      const double pvec[3] = {z[3], z[4], z[5]};
+      const double G = std::sqrt(1.0 + pvec[0]*pvec[0] +
+                                      pvec[1]*pvec[1] +
+                                      pvec[2]*pvec[2]);
+      double dEdr[3][3], dBdr[3][3];
+      for (int r = 0; r < 3; ++r)
+        for (int cc = 0; cc < 3; ++cc) dEdr[r][cc] = dBdr[r][cc] = 0.0;
+      for (ADProvider *pr : ad_provider_list())
+        ad_accumulate_spatial(pr, i, dEdr, dBdr);
+
+      double J[6][6];
+      // pars[i].WE/WB contain the total force (the classic space-charge
+      // element adds only an electric field).  E itself does not appear in
+      // the Jacobian; dB/dr and dE/dr below are the external-field pieces,
+      // and the pairwise softened-Coulomb term is added explicitly.
+      ad_force_jacobian(pvec, G, pars[i].q, pars[i].m,
+                        pars[i].WE, pars[i].WB, dEdr, dBdr, J);
+      const double Ci = ad_sc_target_coeff(i);
+      for (int j = 0; j < N; ++j)
+      {
+        if (j == i || !ad_sc_source_valid(j)) continue;
+        const double *zj = x + pars[j].odeoff;
+        const double d[3] = {
+          z[0] - zj[0], z[1] - zj[1], z[2] - zj[2]
+        };
+        double K[3][3];
+        ad_sc_pair_k(d, pars[j].r2, K);
+        const double fac = Ci * ad_sc_source_charge(j);
+        for (int a = 0; a < 3; ++a)
+          for (int b = 0; b < 3; ++b)
+            J[3 + a][b] += fac * K[a][b];
+      }
+
+      // Diagonal block first.
+      for (int col = 0; col < ncols; ++col)
+      {
+        const double *vi = x + base_i + col * 6;
+        double w[6];
+        ad_matvec6(J, vi, w);
+        for (int k = 0; k < 6; ++k) p[base_i + col * 6 + k] = w[k];
+      }
+
+      // Off-diagonal N-body coupling: target i's momentum rows depend on
+      // source j's position block.
+      for (int j = 0; j < N; ++j)
+      {
+        if (j == i || !ad_sc_source_valid(j)) continue;
+        const double *zj = x + pars[j].odeoff;
+        const double d[3] = {
+          z[0] - zj[0], z[1] - zj[1], z[2] - zj[2]
+        };
+        double K[3][3];
+        ad_sc_pair_k(d, pars[j].r2, K);
+        const double fac = -Ci * ad_sc_source_charge(j);
+        const int base_j = c->offset_state + j * ncols * 6;
+        for (int col = 0; col < ncols; ++col)
+        {
+          const double *vj = x + base_j + col * 6;
+          double *out = p + base_i + col * 6;
+          for (int a = 0; a < 3; ++a)
+          {
+            double s = 0.0;
+            for (int b = 0; b < 3; ++b) s += K[a][b] * vj[b];
+            out[3 + a] += fac * s;
+          }
+        }
+      }
+    }
+    return;
+  }
+
+#ifdef AD_OMP_FORWARD
+#pragma omp parallel for schedule(static) num_threads(gptCPUs) if(gptCPUs>1 && c->npar>64)
+#endif
   for (int i = 0; i < c->npar; ++i)
   {
     const bool al = pars[i].alive;
@@ -648,84 +963,264 @@ static void ad_forward_fpr(double t, const double *x, double *p,
   }
 }
 
+static void ad_adjoint_fpr_coupled(double t, const double *x, double *p,
+                                    ADController *c)
+{
+  const double tbase = c->T - t;
+  const int N = c->npar;
+  const int ncols = c->ncols;
+  (void)ncols;
+
+  // Interpolate the base state of every particle once.  The N-body costate
+  // coupling needs all partners at the same time.
+  c->zbase.assign((size_t)N * 6, 0.0);
+  c->zalive.assign((size_t)N, 0);
+  ADInterp interp;
+  const bool interp_ok = ad_interp_prepare(c, tbase, interp);
+  for (int i = 0; i < N; ++i)
+  {
+    if (tbase < c->tstart[i] - 1e-30) continue;
+    double z[6];
+    if (!interp_ok || !ad_state_at_prepared(c, interp, i, z)) continue;
+    for (int k = 0; k < 6; ++k) c->zbase[(size_t)i * 6 + k] = z[k];
+    c->zalive[(size_t)i] = 1;
+  }
+
+  std::vector<double> gradsum((size_t)c->nparams, 0.0);
+#pragma omp parallel num_threads(gptCPUs) if(gptCPUs>1 && N>8)
+  {
+    std::vector<double> local_g((size_t)c->nparams, 0.0);
+    std::vector<double> dEdp_g((size_t)c->nparams * 3, 0.0);
+    std::vector<double> dBdp_g((size_t)c->nparams * 3, 0.0);
+#pragma omp for schedule(static)
+    for (int i = 0; i < N; ++i)
+    {
+      double lam[6] = {0,0,0,0,0,0};
+      for (int k = 0; k < 6; ++k)
+        lam[k] = x[c->offset_costate + i * 6 + k];
+
+      if (!c->zalive[(size_t)i])
+      {
+        for (int k = 0; k < 6; ++k) p[c->offset_costate + i * 6 + k] = 0.0;
+        continue;
+      }
+      const double *zi = &c->zbase[(size_t)i * 6];
+      const double pvec[3] = {zi[3], zi[4], zi[5]};
+      const double G = std::sqrt(1.0 + pvec[0]*pvec[0] +
+                                      pvec[1]*pvec[1] +
+                                      pvec[2]*pvec[2]);
+
+      double Ew[3] = {0,0,0}, Bw[3] = {0,0,0};
+      double dEdr_w[3][3], dBdr_w[3][3];
+      for (int r = 0; r < 3; ++r)
+        for (int cc = 0; cc < 3; ++cc) dEdr_w[r][cc] = dBdr_w[r][cc] = 0.0;
+      std::fill(dEdp_g.begin(), dEdp_g.end(), 0.0);
+      std::fill(dBdp_g.begin(), dBdp_g.end(), 0.0);
+
+      for (ADProvider *pr : ad_provider_list())
+      {
+        double Ep[3], Bp[3];
+        double dEdr_p[3][3], dBdr_p[3][3];
+        double dEdp_p[AD_MAX_LOCAL_PARAMS][3], dBdp_p[AD_MAX_LOCAL_PARAMS][3];
+        ad_eval_wcs_full(pr, zi, tbase, Ep, Bp, dEdr_p, dBdr_p,
+                         dEdp_p, dBdp_p);
+        for (int cc = 0; cc < 3; ++cc) { Ew[cc] += Ep[cc]; Bw[cc] += Bp[cc]; }
+        for (int r = 0; r < 3; ++r)
+          for (int cc = 0; cc < 3; ++cc)
+          {
+            dEdr_w[r][cc] += dEdr_p[r][cc];
+            dBdr_w[r][cc] += dBdr_p[r][cc];
+          }
+        for (int j = 0; j < pr->nlocal; ++j)
+        {
+          const int g = ad_param_global(pr, j);
+          if (g < 0 || g >= c->nparams) continue;
+          for (int cc = 0; cc < 3; ++cc)
+          {
+            dEdp_g[(size_t)g * 3 + cc] += dEdp_p[j][cc];
+            dBdp_g[(size_t)g * 3 + cc] += dBdp_p[j][cc];
+          }
+        }
+      }
+
+      double J[6][6];
+      ad_force_jacobian(pvec, G, c->qpar[i], c->mpar[i],
+                        Ew, Bw, dEdr_w, dBdr_w, J);
+
+      // Diagonal space-charge coupling: dF_i/dr_i.
+      const int pi = c->adj_par_idx[i];
+      const double Ci = c->qpar[i] / (c->mpar[i] * gpt_c) * ad_sc_ffac();
+      for (int k = 0; k < N; ++k)
+      {
+        if (k == i || !c->zalive[(size_t)k]) continue;
+        const int pk = c->adj_par_idx[k];
+        if (pk < 0) continue;
+        const double Qk = pars[pk].n * pars[pk].q;
+        if (Qk == 0.0) continue;
+        const double *zk = &c->zbase[(size_t)k * 6];
+        const double d[3] = {
+          zi[0] - zk[0], zi[1] - zk[1], zi[2] - zk[2]
+        };
+        double K[3][3];
+        ad_sc_pair_k(d, pars[pk].r2, K);
+        const double fac = Ci * Qk;
+        for (int a = 0; a < 3; ++a)
+          for (int b = 0; b < 3; ++b)
+            J[3 + a][b] += fac * K[a][b];
+      }
+
+      double dlam[6];
+      ad_matTvec6(J, lam, dlam);
+
+      // Off-diagonal costate coupling: sum_{j!=i} (dF_j/dr_i)^T lambda_j.
+      // Here i is the source coordinate and j is the target particle.  The
+      // softened radius belongs to the source i.
+      const double Qi = (pi >= 0) ? pars[pi].n * pars[pi].q : 0.0;
+      const double eps_i = (pi >= 0) ? pars[pi].r2 : 0.0;
+      if (Qi != 0.0)
+      {
+        for (int j = 0; j < N; ++j)
+        {
+          if (j == i || !c->zalive[(size_t)j]) continue;
+          const double Cj = c->qpar[j] / (c->mpar[j] * gpt_c) * ad_sc_ffac();
+          if (Cj == 0.0) continue;
+          const double *zj = &c->zbase[(size_t)j * 6];
+          const double d[3] = {
+            zi[0] - zj[0], zi[1] - zj[1], zi[2] - zj[2]
+          };
+          double K[3][3];
+          ad_sc_pair_k(d, eps_i, K);
+          double lamj[6];
+          for (int k = 0; k < 6; ++k)
+            lamj[k] = x[c->offset_costate + j * 6 + k];
+          const double fac = -Cj * Qi;
+          for (int a = 0; a < 3; ++a)
+          {
+            double s = 0.0;
+            for (int b = 0; b < 3; ++b) s += K[a][b] * lamj[3 + b];
+            dlam[a] += fac * s;
+          }
+        }
+      }
+
+      for (int k = 0; k < 6; ++k) p[c->offset_costate + i * 6 + k] = dlam[k];
+
+      for (int g = 0; g < c->nparams; ++g)
+      {
+        double dF[6];
+        ad_force_param_derivative(pvec, G, c->qpar[i], c->mpar[i],
+                                  &dEdp_g[(size_t)g * 3],
+                                  &dBdp_g[(size_t)g * 3], dF);
+        double dot = 0.0;
+        for (int k = 0; k < 6; ++k) dot += lam[k] * dF[k];
+        local_g[(size_t)g] += dot;
+      }
+    }
+#pragma omp critical
+    for (int g = 0; g < c->nparams; ++g)
+      gradsum[(size_t)g] += local_g[(size_t)g];
+  }
+
+  if (c->offset_grad >= 0)
+    for (int g = 0; g < c->nparams; ++g)
+      p[c->offset_grad + g] = gradsum[(size_t)g];
+}
+
 static void ad_adjoint_fpr(double t, const double *x, double *p,
                            ADController *c)
 {
   if (!c->initialized || c->npar <= 0) return;
+  if (c->coupled)
+  {
+    ad_adjoint_fpr_coupled(t, x, p, c);
+    return;
+  }
   const double tbase = c->T - t;
 
   std::vector<double> gradsum((size_t)c->nparams, 0.0);
-  for (int i = 0; i < c->npar; ++i)
+  ADInterp interp;
+  const bool interp_ok = ad_interp_prepare(c, tbase, interp);
+#pragma omp parallel num_threads(gptCPUs) if(gptCPUs>1 && c->npar>64)
   {
-    double lam[6] = {0,0,0,0,0,0};
-    for (int k = 0; k < 6; ++k)
-      lam[k] = x[c->offset_costate + i * 6 + k];
-
-    double z[6];
-    if (tbase < c->tstart[i] - 1e-30 ||
-        !ad_state_at(c, i, tbase, z))
-    {
-      for (int k = 0; k < 6; ++k)
-        p[c->offset_costate + i * 6 + k] = 0.0;
-      continue;
-    }
-
-    const double pvec[3] = {z[3], z[4], z[5]};
-    const double G = std::sqrt(1.0 + pvec[0]*pvec[0] +
-                                    pvec[1]*pvec[1] +
-                                    pvec[2]*pvec[2]);
-
-    double Ew[3] = {0,0,0}, Bw[3] = {0,0,0};
-    double dEdr_w[3][3], dBdr_w[3][3];
-    for (int r = 0; r < 3; ++r)
-      for (int cc = 0; cc < 3; ++cc) dEdr_w[r][cc] = dBdr_w[r][cc] = 0.0;
+    std::vector<double> local_g((size_t)c->nparams, 0.0);
     std::vector<double> dEdp_g((size_t)c->nparams * 3, 0.0);
     std::vector<double> dBdp_g((size_t)c->nparams * 3, 0.0);
-
-    for (ADProvider *pr : ad_provider_list())
+#pragma omp for schedule(static)
+    for (int i = 0; i < c->npar; ++i)
     {
-      double Ep[3], Bp[3];
-      double dEdr_p[3][3], dBdr_p[3][3];
-      double dEdp_p[AD_MAX_LOCAL_PARAMS][3], dBdp_p[AD_MAX_LOCAL_PARAMS][3];
-      ad_eval_wcs_full(pr, z, tbase, Ep, Bp, dEdr_p, dBdr_p,
-                       dEdp_p, dBdp_p);
-      for (int cc = 0; cc < 3; ++cc) { Ew[cc] += Ep[cc]; Bw[cc] += Bp[cc]; }
-      for (int r = 0; r < 3; ++r)
-        for (int cc = 0; cc < 3; ++cc)
-        {
-          dEdr_w[r][cc] += dEdr_p[r][cc];
-          dBdr_w[r][cc] += dBdr_p[r][cc];
-        }
-      for (int j = 0; j < pr->nlocal; ++j)
+      double lam[6] = {0,0,0,0,0,0};
+      for (int k = 0; k < 6; ++k)
+        lam[k] = x[c->offset_costate + i * 6 + k];
+
+      double z[6];
+      if (tbase < c->tstart[i] - 1e-30 ||
+          !interp_ok || !ad_state_at_prepared(c, interp, i, z))
       {
-        const int g = ad_param_global(pr, j);
-        if (g < 0 || g >= c->nparams) continue;
-        for (int cc = 0; cc < 3; ++cc)
+        for (int k = 0; k < 6; ++k)
+          p[c->offset_costate + i * 6 + k] = 0.0;
+        continue;
+      }
+
+      const double pvec[3] = {z[3], z[4], z[5]};
+      const double G = std::sqrt(1.0 + pvec[0]*pvec[0] +
+                                      pvec[1]*pvec[1] +
+                                      pvec[2]*pvec[2]);
+
+      double Ew[3] = {0,0,0}, Bw[3] = {0,0,0};
+      double dEdr_w[3][3], dBdr_w[3][3];
+      for (int r = 0; r < 3; ++r)
+        for (int cc = 0; cc < 3; ++cc) dEdr_w[r][cc] = dBdr_w[r][cc] = 0.0;
+      std::fill(dEdp_g.begin(), dEdp_g.end(), 0.0);
+      std::fill(dBdp_g.begin(), dBdp_g.end(), 0.0);
+
+      for (ADProvider *pr : ad_provider_list())
+      {
+        double Ep[3], Bp[3];
+        double dEdr_p[3][3], dBdr_p[3][3];
+        double dEdp_p[AD_MAX_LOCAL_PARAMS][3], dBdp_p[AD_MAX_LOCAL_PARAMS][3];
+        ad_eval_wcs_full(pr, z, tbase, Ep, Bp, dEdr_p, dBdr_p,
+                         dEdp_p, dBdp_p);
+        for (int cc = 0; cc < 3; ++cc) { Ew[cc] += Ep[cc]; Bw[cc] += Bp[cc]; }
+        for (int r = 0; r < 3; ++r)
+          for (int cc = 0; cc < 3; ++cc)
+          {
+            dEdr_w[r][cc] += dEdr_p[r][cc];
+            dBdr_w[r][cc] += dBdr_p[r][cc];
+          }
+        for (int j = 0; j < pr->nlocal; ++j)
         {
-          dEdp_g[(size_t)g * 3 + cc] += dEdp_p[j][cc];
-          dBdp_g[(size_t)g * 3 + cc] += dBdp_p[j][cc];
+          const int g = ad_param_global(pr, j);
+          if (g < 0 || g >= c->nparams) continue;
+          for (int cc = 0; cc < 3; ++cc)
+          {
+            dEdp_g[(size_t)g * 3 + cc] += dEdp_p[j][cc];
+            dBdp_g[(size_t)g * 3 + cc] += dBdp_p[j][cc];
+          }
         }
       }
+
+      double J[6][6];
+      ad_force_jacobian(pvec, G, c->qpar[i], c->mpar[i],
+                        Ew, Bw, dEdr_w, dBdr_w, J);
+      double dlam[6];
+      ad_matTvec6(J, lam, dlam);
+      for (int k = 0; k < 6; ++k)
+        p[c->offset_costate + i * 6 + k] = dlam[k];
+
+      for (int g = 0; g < c->nparams; ++g)
+      {
+        double dF[6];
+        ad_force_param_derivative(pvec, G, c->qpar[i], c->mpar[i],
+                                  &dEdp_g[(size_t)g * 3],
+                                  &dBdp_g[(size_t)g * 3], dF);
+        double dot = 0.0;
+        for (int k = 0; k < 6; ++k) dot += lam[k] * dF[k];
+        local_g[(size_t)g] += dot;
+      }
     }
-
-    double J[6][6];
-    ad_force_jacobian(pvec, G, c->qpar[i], c->mpar[i],
-                      Ew, Bw, dEdr_w, dBdr_w, J);
-    double dlam[6];
-    ad_matTvec6(J, lam, dlam);
-    for (int k = 0; k < 6; ++k)
-      p[c->offset_costate + i * 6 + k] = dlam[k];
-
+#pragma omp critical
     for (int g = 0; g < c->nparams; ++g)
-    {
-      double dF[6];
-      ad_force_param_derivative(pvec, G, c->qpar[i], c->mpar[i],
-                                &dEdp_g[(size_t)g * 3],
-                                &dBdp_g[(size_t)g * 3], dF);
-      double dot = 0.0;
-      for (int k = 0; k < 6; ++k) dot += lam[k] * dF[k];
-      gradsum[(size_t)g] += dot;
-    }
+      gradsum[(size_t)g] += local_g[(size_t)g];
   }
 
   if (c->offset_grad >= 0)

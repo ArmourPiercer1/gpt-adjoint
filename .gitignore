@@ -6,9 +6,11 @@ __pycache__/
 
 # Local runs / generated decks and binary AD products
 tests/_work/
+tests/_bench/
 work_*/
 examples/work_*/
 *.gdf
+!examples/fieldmaps/*.gdf
 *.sf
 *.his
 ad_traj.bin

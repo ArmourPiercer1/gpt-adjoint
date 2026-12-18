@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
 from gpt_ad import (  # noqa: E402
-    gradient, read_state_jacobian, read_trajectory, write_seed,
+    Config, gradient, read_state_jacobian, read_trajectory, write_seed,
 )
 from gpt_ad.deck import convert_deck  # noqa: E402
 from gpt_ad.metrics import terminal_gradient  # noqa: E402
@@ -33,19 +33,20 @@ from gpt_ad.symplectic import check_matrices  # noqa: E402
 WORK = ROOT / "tests" / "_bench"
 
 
-def _timed_run(deck: Path, work: Path, *, output: str, repeats: int):
+def _timed_run(deck: Path, work: Path, *, output: str, repeats: int,
+               threads: int = 0):
     times = []
     last = None
     for _ in range(repeats):
         t0 = time.perf_counter()
-        last = run_gpt_ad(deck, work, output=output)
+        last = run_gpt_ad(deck, work, output=output, threads=threads)
         times.append(time.perf_counter() - t0)
         if last.returncode != 0:
             raise RuntimeError(f"GPT failed for {deck}: {last.stderr[-500:]}")
     return sorted(times)[len(times) // 2], times, last
 
 
-def _case(name, deck_text, metric, selectors, repeats):
+def _case(name, deck_text, metric, selectors, repeats, threads=0):
     work = WORK / name
     if work.exists():
         shutil.rmtree(work)
@@ -54,17 +55,22 @@ def _case(name, deck_text, metric, selectors, repeats):
     deck.write_text(deck_text)
 
     # Base: ordinary GPT elements, no AD controller.
-    base_med, base_all, _ = _timed_run(deck, work, output="base.gdf", repeats=repeats)
+    base_med, base_all, _ = _timed_run(
+        deck, work, output="base.gdf", repeats=repeats, threads=threads)
 
     converted = convert_deck(
         deck, mode="forward", selectors=selectors, output_deck=work / "forward.in")
     forward_med, forward_all, _ = _timed_run(
-        work / "forward.in", work, output="forward.gdf", repeats=repeats)
+        work / "forward.in", work, output="forward.gdf", repeats=repeats,
+        threads=threads)
 
     traj = read_trajectory(work / "ad_traj.bin")
     jac = read_state_jacobian(work / "ad_state.bin")
     states, alive, T = traj.final()
-    sym = check_matrices(jac["matrices"], T=T, tol=1e-5)
+    if jac.get("coupled"):
+        sym = check_matrices([jac["global_matrix"]], T=T, tol=1e-5)
+    else:
+        sym = check_matrices(jac["matrices"], T=T, tol=1e-5)
     seed = terminal_gradient(metric, states, alive)
     write_seed(work / "ad_seed.bin", seed)
     convert_deck(
@@ -72,7 +78,8 @@ def _case(name, deck_text, metric, selectors, repeats):
         grad="ad_grad.txt", selectors=converted.selectors, T=T,
         output_deck=work / "adjoint.in")
     adj_med, adj_all, _ = _timed_run(
-        work / "adjoint.in", work, output="adjoint.gdf", repeats=repeats)
+        work / "adjoint.in", work, output="adjoint.gdf", repeats=repeats,
+        threads=threads)
 
     # End-to-end convenience API (includes conversion, I/O, gate, seed, etc.).
     e2e_work = WORK / (name + "_e2e")
@@ -81,7 +88,7 @@ def _case(name, deck_text, metric, selectors, repeats):
     t0 = time.perf_counter()
     grad_result = gradient(
         deck, e2e_work, metric, selectors=list(converted.selectors),
-        symplectic_tol=1e-5)
+        symplectic_tol=1e-5, config=Config(threads=threads))
     e2e = time.perf_counter() - t0
 
     nrec = len(traj.times)
@@ -115,6 +122,8 @@ def _case(name, deck_text, metric, selectors, repeats):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repeats", type=int, default=3)
+    ap.add_argument("--threads", type=int, default=0,
+                    help="0 lets GPT/OpenMP choose; positive caps both")
     ap.add_argument("--out", default=str(WORK / "results.json"))
     args = ap.parse_args()
     if WORK.exists():
@@ -139,16 +148,11 @@ def main() -> int:
             (ROOT / "examples" / "solenoid.in").read_text(),
             "mean_x", ["solenoid1.R", "solenoid1.I"],
         ),
-        "no_field_single": (
-            "G0 = 1.1 ;\n"
-            'setstartpar("beam", 0, 0, -0.02, 0, 0, sqrt(G0^2-1));\n'
-            "tout(1e-9);\n",
-            "mean_x", [],
-        ),
     }
     results = []
     for name, (text, metric, selectors) in beams.items():
-        results.append(_case(name, text, metric, selectors, args.repeats))
+        results.append(_case(name, text, metric, selectors, args.repeats,
+                             threads=args.threads))
     Path(args.out).write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"\nwrote {args.out}")
     return 0

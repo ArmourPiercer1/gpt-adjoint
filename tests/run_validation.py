@@ -18,7 +18,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
-from gpt_ad import check_symplectic, gradient  # noqa: E402
+from gpt_ad import (  # noqa: E402
+    Config, DeckConversionError, check_symplectic, convert_deck,
+    expand_selectors, gradient,
+)
 
 
 WORK = ROOT / "tests" / "_work"
@@ -101,6 +104,88 @@ def main() -> int:
     rep = check_symplectic(ROOT / "examples" / "quadrupole.in",
                            WORK / "check_quad", tol=1e-5)
     check("smooth quad symplectic", rep.ok, f"relative={rep.relative:.3g}")
+
+    # 8. Free-space N-body space charge (classic pairwise model).
+    sc_cfg = Config(enable_space_charge=True)
+    r = gradient(ROOT / "examples" / "spacecharge_classic.in",
+                 WORK / "spacecharge", "rms_x",
+                 selectors=["quad1.G"], symplectic_tol=1e-5,
+                 config=sc_cfg)
+    check("spacecharge available", r.available, r.reason or "")
+    check("spacecharge coupled gate",
+          r.symplectic is not None and r.symplectic.ok
+          and r.symplectic.dimension == 12,
+          f"dimension={r.symplectic.dimension if r.symplectic else None}")
+    if r.gradients:
+        check("spacecharge d rms_x/dG",
+              relerr(r.gradients["quad1.G"], 3.756703466277896e-7) < 1e-4,
+              f"got {r.gradients['quad1.G']:.12g}")
+
+    # 9. Static 3D field map: field scale and translation parameters.
+    fm_cfg = Config(enable_field_maps=True)
+    r = gradient(ROOT / "examples" / "fieldmap3d.in",
+                 WORK / "fieldmap3d", "mean_x",
+                 selectors=["map3d1.Bfac", "map3d1.dx"],
+                 symplectic_tol=1e-5, config=fm_cfg)
+    check("fieldmap3d available", r.available, r.reason or "")
+    if r.gradients:
+        check("fieldmap3d dmean_x/dBfac",
+              relerr(r.gradients["map3d1.Bfac"], 0.005124710136580093) < 1e-4,
+              f"got {r.gradients['map3d1.Bfac']:.12g}")
+        check("fieldmap3d dmean_x/ddx",
+              relerr(r.gradients["map3d1.dx"], -3.7021457027595672) < 1e-4,
+              f"got {r.gradients['map3d1.dx']:.12g}")
+
+    # 10. 2D axisymmetric field maps (magnetic and electric).
+    r = gradient(ROOT / "examples" / "fieldmap2d.in",
+                 WORK / "fieldmap2d", "mean_x",
+                 selectors=["map2d1.Bfac"], symplectic_tol=1e-5,
+                 config=fm_cfg)
+    check("fieldmap2d B available", r.available, r.reason or "")
+    if r.gradients:
+        check("fieldmap2d B dmean_x/dBfac",
+              relerr(r.gradients["map2d1.Bfac"], -1.21330412124969e-4) < 1e-4,
+              f"got {r.gradients['map2d1.Bfac']:.12g}")
+    r = gradient(ROOT / "examples" / "fieldmap2d_e.in",
+                 WORK / "fieldmap2d_e", "mean_z",
+                 selectors=["map2d1.Efac"], symplectic_tol=1e-5,
+                 config=fm_cfg)
+    check("fieldmap2d E available", r.available, r.reason or "")
+    if r.gradients:
+        check("fieldmap2d E dmean_z/dEfac",
+              relerr(r.gradients["map2d1.Efac"], -2.6122304451293436e-6) < 1e-4,
+              f"got {r.gradients['map2d1.Efac']:.12g}")
+
+    # 11. Unsupported space-charge / field-map variants must fail closed.
+    bad_sc = WORK / "bad_spacecharge3d.in"
+    bad_sc.write_text(
+        'G0 = 1.1;\n'
+        'setstartpar("beam", 0,0,-0.02, 0,0,sqrt(G0^2-1));\n'
+        'spacecharge3D();\n'
+        'tout(1e-12);\n')
+    try:
+        convert_deck(bad_sc, enable_space_charge=True)
+        check("spacecharge3D rejected", False, "no error")
+    except DeckConversionError as exc:
+        check("spacecharge3D rejected", "spacecharge3D" in str(exc),
+              str(exc))
+    bad_map = WORK / "bad_map1d.in"
+    bad_map.write_text(
+        'G0 = 1.1;\n'
+        'setstartpar("beam", 0,0,-0.02, 0,0,sqrt(G0^2-1));\n'
+        'map1D_B("wcs","I","some.gdf","z","Bz",1.0);\n'
+        'tout(1e-12);\n')
+    try:
+        convert_deck(bad_map, enable_field_maps=True)
+        check("unsupported map1D rejected", False, "no error")
+    except DeckConversionError as exc:
+        check("unsupported map1D rejected", "map1D_B" in str(exc), str(exc))
+
+    # 12. Selector wildcards and configuration defaults.
+    check("selector wildcard",
+          expand_selectors(["quad*.G", "*.b1"],
+                           ["quad1.G", "quad1.L", "quad1.b1"]) ==
+          ["quad1.G", "quad1.b1"])
 
     print()
     if failures:

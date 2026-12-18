@@ -7,7 +7,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 build="$here/build"
 if [[ ! -f "$build/kernel/gptelems.lib" || ! -f "$build/kernel/elemlist" \
       || ! -f "$build/run_makeelems.bat" || ! -f "$build/build_ad.bat" ]]; then
-  echo "missing build tree under $build (need the private kernel/elems copy)" >&2
+  echo "missing build tree under $build" >&2
+  echo "run: python3 gpt-ad/bootstrap_build.py --gpt-root <GPT installation>" >&2
   exit 1
 fi
 if ! command -v wslpath >/dev/null || ! command -v cmd.exe >/dev/null; then
@@ -15,6 +16,16 @@ if ! command -v wslpath >/dev/null || ! command -v cmd.exe >/dev/null; then
   exit 1
 fi
 win_build="$(wslpath -w "$build")"
-cmd.exe /c "pushd $win_build & call run_makeelems.bat"
-cmd.exe /c "pushd $win_build & call build_ad.bat"
+if cmd.exe /c "echo ok" >/dev/null 2>&1; then
+  win_cmd=(cmd.exe)
+elif [[ -x /init ]]; then
+  # Restricted WSL sandboxes may expose the interop helper without a PE
+  # binfmt entry for cmd.exe.
+  win_cmd=(/init "$(command -v cmd.exe)")
+else
+  echo "cannot launch Windows cmd.exe from this WSL environment" >&2
+  exit 1
+fi
+"${win_cmd[@]}" /c "pushd $win_build & call run_makeelems.bat"
+"${win_cmd[@]}" /c "pushd $win_build & call build_ad.bat"
 echo "built $build/bin/gpt_ad.exe"

@@ -1,0 +1,15 @@
+ad	AD/ad
+aderect	AD/aderect
+adquad	AD/adquad
+adsolenoid	AD/adsolenoid
+adezgauss	AD/adezgauss
+adbzgauss	AD/adbzgauss
+adbzsolenoid	AD/adbzsolenoid
+adsextupole	AD/adsextupole
+admagdipole	AD/admagdipole
+adbarmagnet	AD/adbarmagnet
+adspacecharge3Dclassic	AD/adspacecharge3Dclassic
+admap2D_B	AD/admap2D_B
+admap2D_E	AD/admap2D_E
+admap3D_B	AD/admap3D_B
+admap3D_E	AD/admap3D_E

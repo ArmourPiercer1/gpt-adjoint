@@ -157,12 +157,14 @@ The `ad` controller:
 ## 6. Deliberate v1 limits
 
 * Supported field elements: quadrupole, solenoid, erect, ezgauss, bzgauss,
-  bzsolenoid, sextupole, magdipole, barmagnet.  The transformer rejects other
-  field/dynamics elements, including BEM, CSR, maps, RF, space charge, and
-  particle-loss/scattering.
-* Only scalar input-function parameters are differentiated.  Element
-  positions, orientations, ECS transforms, initial distributions, and
-  self-consistent emission are not.
+  bzsolenoid, sextupole, magdipole, barmagnet.  Opt-in additions are
+  `spacecharge3Dclassic` and the fixed-data `map2D_B/E`/`map3D_B/E` elements.
+  Other field/dynamics elements, including BEM, CSR, other space-charge
+  models, RF, and particle-loss/scattering, are rejected.
+* Only scalar input-function parameters are differentiated.  General element
+  positions, orientations, and ECS transforms are not; field-map local
+  translations and field scales are the stage-1 exception.  Initial
+  distributions and self-consistent emission are not.
 * Output is a scalar-metric gradient.  A full Jacobian for many metrics would
   require one adjoint seed/solve per metric (or a vectorized costate), not a
   change to the parameter scaling.
@@ -191,3 +193,65 @@ The `ad` controller:
   canonical symplectic test when the vector potential is zero; magnetic
   systems must use the tangent-based canonical checker or an external
   canonicalization.
+
+## 7. N-body space-charge extension
+
+The optional `spacecharge3Dclassic` path extends the state from independent
+single-particle maps to a coupled N-body map.  For target `i`,
+
+```
+dp_i/dt += C_i Σ_{j≠i} Q_j (r_i-r_j)/(|r_i-r_j|^2 + r2_j)^(3/2),
+C_i = q_i/(m_i c)/(4π ε0),  Q_j = n_j q_j.
+```
+
+The full Jacobian is block sparse:
+
+```
+J_{ii}^{p,r} = C_i Σ_{k≠i} Q_k K(r_i-r_k, r2_k)
+J_{ij}^{p,r} = -C_i Q_j K(r_i-r_j, r2_j),  i≠j
+K(d,eps) = I/R^3 - 3 d d^T/R^5,  R^2 = |d|^2 + eps.
+```
+
+The forward pass now integrates all `6N` canonical initial directions, so the
+symplectic gate holds the complete `(6N)×(6N)` matrix.  The state-Jacobian
+file is version 2 for this mode.  The costate equation is
+`dλ/ds = J^T λ` in reverse time, with the transpose coupling
+
+```
+(J^T λ)_i^r += -Σ_{j≠i} C_j Q_i K(r_i-r_j, r2_i) λ_j^p
+```
+
+in addition to the diagonal block.  The softened radius in that off-diagonal
+term belongs to the source coordinate `i`.  Only external field-element
+parameters enter the gradient source.  The implementation is limited to 64
+particles because the full tangent map is dense in the particle index.
+
+`spacecharge3D` is *not* dualized: its velocity-dependent magnetic self-field
+would require a different canonical treatment.  `spacecharge3Dmesh/tree`,
+CSR, and BEM are outside the current model.
+
+## 8. Static field-map extension
+
+The stage-1 map providers (`map2D_B/E`, `map3D_B/E`) treat the GDF samples as
+fixed data and expose
+
+```
+Bfac (or Efac), dx, dy, dz
+```
+
+with `F(r) = fac * map(r - off)` in the element's local coordinates.  A map
+provider returns the interpolated field, its Cartesian spatial derivative,
+and the parameter derivatives.  The 2D path converts radial/axial values and
+their `R,Z` derivatives to local Cartesian components; the 3D path uses the
+exact trilinear cell derivatives.  The magnetic map participates in the same
+Poincare-gauge vector potential as the analytic elements.  A map is accepted
+by the gate only if the interpolated field is symplectic to the requested
+tolerance; the map data itself is not corrected or re-gridded.
+
+Map translation is a local coordinate offset; rotation remains part of the
+fixed ECS.  The converter copies relative GDF assets beside the generated
+work deck so the API works when the source deck and its map files live in a
+different directory.
+
+The detailed behavior, examples, and current omissions are in
+[field-maps.md](field-maps.md) and [space-charge.md](space-charge.md).
