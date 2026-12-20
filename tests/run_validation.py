@@ -194,6 +194,20 @@ def main() -> int:
         check("spacecharge3D weak opt-in required",
               "weak_space_charge" in str(exc),
               str(exc))
+    for kw, args in [("spacecharge3Dmesh", "()"),
+                     ("spacecharge3Dtree", "(0.5)")]:
+        tree_mesh_deck = WORK / f"bad_{kw}.in"
+        tree_mesh_deck.write_text(
+            'accuracy(12,12);\n'
+            'G0 = 1.1;\n'
+            'setstartpar("beam", 0,0,-0.02, 0,0,sqrt(G0^2-1));\n'
+            f'{kw}{args};\n'
+            'tout(1e-12);\n')
+        try:
+            convert_deck(tree_mesh_deck, enable_weak_space_charge=True)
+            check(f"{kw} unsupported", False, "no error")
+        except DeckConversionError as exc:
+            check(f"{kw} unsupported", kw in str(exc), str(exc))
     bad_map = WORK / "bad_map1d.in"
     bad_map.write_text(
         'G0 = 1.1;\n'

@@ -8,7 +8,9 @@ This document covers:
   **`spacecharge3D`** model; and
 * the finite-difference study of **`spacecharge3Dtree`** and
   **`spacecharge3Dmesh`**, for which no derivative of the internal
-  tree/Poisson solver is implemented.
+  tree/Poisson solver is implemented.  `spacecharge3Dmesh` is intentionally
+  **not offered as a weak-support target**; the study is kept only as a
+  negative result.
 
 It does **not** include CSR, BEM, image charges, or a validated Hamiltonian
 canonical treatment of the relativistic pairwise self-field.
@@ -194,6 +196,53 @@ The tree/mesh columns are finite-difference **model differences**, not a true
 mesh/tree adjoint error.  Differentiating the adaptive Poisson solver or the
 Barnes-Hut tree would be required to make the same adjoint-vs-FD statement
 for those two models.
+
+## Tree/mesh solver interface findings
+
+Inspection of the installed GPT 3.55 element sources shows the following.
+
+**`spacecharge3Dtree`** ([`sc3dtree.c`](</mnt/c/Program Files/General Particle Tracer/elems/sources/SC/sc3dtree.c#L82-L173>)):
+
+* Each force call recomputes the weighted rest-frame parameters `Go`, `GBo`
+  and the unweighted average position `avgr`, transforms the source positions
+  to the common bunch rest frame, and builds a temporary `pointchargearray`.
+* It then calls
+  `BHnode::createBHelectrostaticfield(charges, theta)` and, for every target,
+  calls only `electrostaticfield::getEfield(ro)`.  The resulting `E` is
+  transformed back to lab `E`/`B`.
+* The installed `kernel/` headers and the exported `gptelems.lib` symbols
+  expose no derivative interface for the tree force or potential.  The
+  visible methods are `electrostaticfield::getEfield`, `getV`, and the
+  `pointchargearray` direct evaluators
+  `getEfield_no_4pi_eps0`/`getV_no_4pi_eps0`.
+* There is no public accessor for tree nodes, multipole coefficients,
+  accepted-node/interaction lists, opening decisions, or the tree object's
+  lifetime: the tree is a local `unique_ptr` inside `sctree_sim` and is
+  destroyed after the force evaluation.
+* The header used by the source, `utils/BHtree.h`, is not present in the
+  installed GPT tree.  Even if it were available, the current API returns
+  only the field/potential value, not the data needed to differentiate the
+  tree approximation.
+
+Consequently, an **exact tree adjoint cannot be implemented through an
+existing GPT interface**.  It would require either a derivative-capable
+BHtree implementation from GPT (with interaction-list/multipole access or an
+AD-enabled traversal) or our own differentiable Barnes-Hut tree.  In
+addition, the tree is rebuilt every RHS and its opening/closing decisions are
+piecewise; a derivative obtained by freezing a tree is not automatically the
+derivative of the adaptive tree algorithm.
+
+The common-rest-frame pieces (`Go`, `GBo`, `avgr`, and the boost formulas) are
+visible and differentiable in `sc3dtree.c`.  A restricted leaf-exact
+`theta=0` common-rest-frame pairwise path is therefore conceivable, but it
+would be a separately scoped weak mode, not general `spacecharge3Dtree(theta)`
+support, and it has not been enabled.
+
+**Decision for `spacecharge3Dmesh`:** the mesh gradient was numerically
+unstable/non-monotonic in the energy-spread study and no defensible
+differentiable PIC/Poisson interface is exposed.  It is intentionally left
+out of the weak-support scope; the finite-difference curve is retained only
+as a negative result.  The converter continues to reject it.
 
 ## Gate and limitations
 

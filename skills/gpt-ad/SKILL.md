@@ -79,6 +79,12 @@ closed on them.  See
 [docs/field-maps.md](../../docs/field-maps.md), as well as
 [docs/rf-fields.md](../../docs/rf-fields.md).
 
+`spacecharge3Dtree` currently has no derivative-capable GPT interface (the
+BHtree API exposes only force/potential values), so no true tree adjoint is
+implemented.  `spacecharge3Dmesh` is intentionally out of scope for weak
+support; its energy-spread study is retained only as a negative result in
+[docs/space-charge.md](../../docs/space-charge.md).
+
 **Use smooth field models.**  Hard-edge variants (a `quadrupole` without
 `b1`, `sextupole`, hard-edged `barmagnet`, or an `erect` the particle crosses
 at its boundary) have a discontinuous field derivative.  The tangent ODE does

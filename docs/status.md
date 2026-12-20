@@ -87,13 +87,17 @@ in [space-charge.md](space-charge.md).
   ODE adjoint is exact for the pairwise model and matches finite differences
   to about `1e-5` relative in the study decks, but it carries no canonical
   certificate and is not a general replacement for a validated gradient.
-  `spacecharge3Dmesh`/`spacecharge3Dtree` have no implemented adjoint because
-  their internal Poisson/Barnes-Hut solvers are not differentiated; only
-  finite-difference comparisons and a surrogate 3D-adjoint comparison are
-  reported.
-* `spacecharge3Dmesh`, `spacecharge3Dtree`, 2D space-charge models,
-  `spacechargeP2Pgpu`, CSR, and all BEM/charge-solver elements are
-  **unsupported by the adjoint**.
+  `spacecharge3Dtree` has no implemented adjoint: the installed GPT tree API
+  only evaluates the field/potential and does not expose nodes, multipoles,
+  interaction lists, or derivatives.  A true tree adjoint would need a
+  derivative-capable Barnes-Hut implementation; the 3D pairwise adjoint on a
+  3D trajectory is only a surrogate.
+* `spacecharge3Dmesh` is intentionally out of scope for weak support: its
+  gradient was numerically unstable in the study and no defensible
+  differentiable PIC/Poisson interface is exposed.  The finite-difference
+  curve is retained only as a negative result.  `spacecharge3Dmesh`,
+  `spacecharge3Dtree`, 2D space-charge models, `spacechargeP2Pgpu`, CSR, and
+  all BEM/charge-solver elements are **unsupported by the adjoint**.
 * Only **static** field maps are supported.  `map1D_*`, `map25D_*`,
   `map2Dr_*`, `map3D_V/TM/Ecomplex/Hcomplex`, and map data/grid
   differentiation are not implemented.  Map rotation parameters are not
@@ -141,7 +145,8 @@ in [space-charge.md](space-charge.md).
 
 * The free-space N-body adjoint is limited to **64 particles**.  Its forward
   gate integrates the full `(6N)×(6N)` canonical Jacobian, so the cost grows
-  quickly.  Larger ensembles need `spacecharge3Dmesh`/a PIC adjoint (future).
+  quickly.  Larger ensembles would need a defensible differentiable PIC or
+  tree solver; the built-in mesh path is intentionally not being pursued.
 * The adjoint still tracks the original beam in the adjoint deck to preserve
   GPT's adaptive-step behavior.  Removing it changed step control and
   degraded gradients in the earlier test; costate error control is needed
@@ -163,9 +168,10 @@ in [space-charge.md](space-charge.md).
    current analytic evaluation.
 3. **Space-charge breadth** — a canonical/Hamiltonian treatment of
    relativistic pairwise space charge (the current path is explicitly
-   weak); true adjoints for the adaptive Poisson mesh and Barnes-Hut tree
-   only with a defensible discretization/adjoint of those solvers.  No
-   CSR/BEM until the corresponding solvers are part of the scope.
+   weak); a true Barnes-Hut tree adjoint only with a derivative-capable tree
+   interface or our own differentiable tree.  The adaptive Poisson mesh is
+   intentionally out of scope for adjoint support.  No CSR/BEM until the
+   corresponding solvers are part of the scope.
 4. **Field-map breadth** — `map1D_*`, rotations/ECS parameterization,
    potential-derived maps, and optional derivatives with respect to map
    samples/grid.  The current stage deliberately treats map samples as fixed.

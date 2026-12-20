@@ -209,10 +209,14 @@ the exact ODE adjoint of the pairwise model, including source-position and
 source-momentum coupling; use `--no-symplectic` and treat the result as a
 reference gradient.  The energy-spread study in
 [docs/space-charge.md](docs/space-charge.md) compares its gradient against
-central differences.  A true adjoint for `spacecharge3Dmesh` and
-`spacecharge3Dtree` would require differentiating the Poisson/tree solvers;
-these are not enabled, but the same document reports their finite-difference
-comparison curves.  The 2D models, CSR, and BEM remain unsupported.
+central differences.  `spacecharge3Dmesh` is intentionally out of scope for
+weak support: its gradient was numerically non-monotonic and no defensible
+differentiable PIC/Poisson interface is exposed.  `spacecharge3Dtree` also
+has no enabled adjoint: the installed GPT tree API exposes only
+force/potential evaluation, not tree nodes, interaction lists, or
+derivatives.  The same document reports both finite-difference comparison
+curves and the interface findings.  The 2D models, CSR, and BEM remain
+unsupported.
 
 ### Static field maps
 
