@@ -214,9 +214,13 @@ weak support: its gradient was numerically non-monotonic and no defensible
 differentiable PIC/Poisson interface is exposed.  `spacecharge3Dtree` also
 has no enabled adjoint: the installed GPT tree API exposes only
 force/potential evaluation, not tree nodes, interaction lists, or
-derivatives.  The same document reports both finite-difference comparison
-curves and the interface findings.  The 2D models, CSR, and BEM remain
-unsupported.
+derivatives.  The expanded error study
+[docs/spacecharge3d-tree-error.md](docs/spacecharge3d-tree-error.md) measures
+when the weak 3D adjoint is a >1%-accurate tree surrogate: the reference
+short quadrupole crosses 1% at about 9.8% two-stream energy spread, while
+strong localized/solenoid optics can cross at 3.76% spread; long transport,
+high charge density, and large `N` alone stayed below 1% in the tested
+low-spread cases.  The 2D models, CSR, and BEM remain unsupported.
 
 ### Static field maps
 
@@ -441,6 +445,14 @@ README.md                         this file
 docs/status.md                    current state, limits, and roadmap
 docs/configuration.md             TOML/env/CLI switches and selectors
 docs/space-charge.md              N-body free-space space-charge method
+docs/spacecharge3d-tree-error.md  detailed tree-surrogate error report
+docs/spacecharge3d-tree-spread.svg   tree error vs energy spread
+docs/spacecharge3d-tree-complex.svg  tree error vs solenoid current
+docs/spacecharge3d-tree-regimes.svg  representative tree error regimes
+docs/spacecharge3d-tree-spread.csv   energy-spread study values
+docs/spacecharge3d-tree-complex.csv  complex-transport study values
+docs/spacecharge3d-tree-regimes.csv  long/density/N study values
+docs/spacecharge3d-tree-adjoint-accuracy.csv  weak-adjoint numerical convergence
 docs/spacecharge3d-energy-spread.svg  energy-spread comparison curve
 docs/spacecharge3d-energy-spread.csv  energy-spread study raw values
 docs/field-maps.md                stage-1 static map support
@@ -458,6 +470,7 @@ skills/gpt-symplectic/            DSH/Claude-style skill for the checker
 tests/run_validation.py           end-to-end validation
 tests/run_rf_validation.py        analytic RF element validation
 tests/run_spacecharge3d_energy_spread.py  heavy space-charge study
+tests/run_spacecharge3d_tree_error.py     tree-surrogate model-gap scans
 tests/benchmark.py                wall-time benchmark
 ```
 

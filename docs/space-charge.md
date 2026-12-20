@@ -238,6 +238,33 @@ visible and differentiable in `sc3dtree.c`.  A restricted leaf-exact
 would be a separately scoped weak mode, not general `spacecharge3Dtree(theta)`
 support, and it has not been enabled.
 
+The expanded measured study of the tree surrogate error is in
+[spacecharge3d-tree-error.md](spacecharge3d-tree-error.md).  Its main
+empirical boundaries for the weak 3D adjoint used as a tree surrogate
+(metric `rms_x`, derivative wrt the first quadrupole `G`, low-energy beam) are:
+
+* reference short fringe quadrupole (`G=5`, `b1=0.5`, `T=1 ns`): error crosses
+  1% at `sigma_G/mean_G ~= 9.8%` (rest-frame stream separation `~0.48 c`;
+  the built-in `Gmax=2` warning is far too loose);
+* a localized quadrupole (`b1=500`, `G=0.05`) can cross 1% already at 3.76%
+  energy spread, so the energy-spread threshold is optics-dependent;
+* a single quadrupole plus a strong solenoid (`I~3500` at 3.76% spread) gives
+  >1% and becomes strongly non-monotonic with sign changes; near-zero
+  gradients make the relative error blow up;
+* charge density up to `n=10` (500x baseline), long transport up to 16 ns
+  (single quad) or 8 localized FODO cells, and `N` up to 512 at fixed total
+  charge did **not** exceed 1% at 3.76% spread in those tests, while
+  10.7% spread exceeds 1% for all `N=64..512`;
+* in strongly focused complex decks the weak 3D adjoint itself can have >1%
+  numerical error at `accuracy(12,12)` (about 10% in the tested solenoid
+  case); use `accuracy(14,14)` or higher and validate locally.
+
+All multi-quadrupole results use non-overlapping elements.  For a GPT
+quadrupole with fringe parameter `b1`, the local support extends to
+`L/2 + 10/b1`; in particular `b1=0.5`, `L=0.1` extends `+/-20 m`, so multiple
+such local quads overlap unless spaced impossibly far.  The report also
+documents this geometry pitfall and the resulting false AD/stock discrepancies.
+
 **Decision for `spacecharge3Dmesh`:** the mesh gradient was numerically
 unstable/non-monotonic in the energy-spread study and no defensible
 differentiable PIC/Poisson interface is exposed.  It is intentionally left

@@ -76,6 +76,15 @@ is the heavier energy-spread study for `spacecharge3D`,
 `spacecharge3Dtree`, and `spacecharge3Dmesh`; its data and curve are discussed
 in [space-charge.md](space-charge.md).
 
+The extended tree-surrogate study in
+[spacecharge3d-tree-error.md](spacecharge3d-tree-error.md) quantifies the
+measured 1% error boundary across energy spread, long transport, charge
+density, large `N`, and complex quad+solenoid optics.  The reference short
+quadrupole crosses 1% at `sigma_G/mean_G ~= 9.8%`, but other optics
+(localized strong fringe, strong solenoid) can cross at 3.76% spread; details
+and data are in that report.  The stock-FD portion is reproducible with
+[tests/run_spacecharge3d_tree_error.py](../tests/run_spacecharge3d_tree_error.py).
+
 ## Known limitations
 
 ### Model and element coverage
@@ -91,7 +100,15 @@ in [space-charge.md](space-charge.md).
   only evaluates the field/potential and does not expose nodes, multipoles,
   interaction lists, or derivatives.  A true tree adjoint would need a
   derivative-capable Barnes-Hut implementation; the 3D pairwise adjoint on a
-  3D trajectory is only a surrogate.
+  3D trajectory is only a surrogate.  The measured surrogate/model error is
+  reported in [spacecharge3d-tree-error.md](spacecharge3d-tree-error.md):
+  it exceeds 1% for the reference short quad above about 9.8% two-stream
+  `sigma_G/mean_G`, and can exceed 1% at 3.76% spread for strongly focused
+  localized/solenoid optics.  Long transport, high charge density, and large
+  `N` alone did not cross 1% at 3.76% spread in the tested geometries;
+  10.7% spread exceeds 1% for `N=64..512`.  In strong complex optics the weak
+  3D adjoint itself can exceed 1% numerical error at `accuracy(12,12)`; use
+  higher accuracy and local FD checks.
 * `spacecharge3Dmesh` is intentionally out of scope for weak support: its
   gradient was numerically unstable in the study and no defensible
   differentiable PIC/Poisson interface is exposed.  The finite-difference

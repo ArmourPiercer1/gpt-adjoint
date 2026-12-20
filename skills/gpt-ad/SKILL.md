@@ -85,6 +85,54 @@ implemented.  `spacecharge3Dmesh` is intentionally out of scope for weak
 support; its energy-spread study is retained only as a negative result in
 [docs/space-charge.md](../../docs/space-charge.md).
 
+### `spacecharge3Dtree` surrogate error boundaries (measured)
+
+If you use the weak `spacecharge3D` adjoint as a **tree surrogate**, the
+measured relative error against stock tree finite differences is documented
+in [docs/spacecharge3d-tree-error.md](../../docs/spacecharge3d-tree-error.md).
+These are results for `metric=rms_x`, derivative wrt the first quadrupole `G`,
+`G0=1.1`, a low-energy two-stream beam, and valid non-overlapping geometry;
+they are not universal.  The measured >1% boundaries are:
+
+* **Reference short fringe quadrupole** (`G=5`, `b1=0.5`, `T=1 ns`,
+  `N=64`, `n=0.02`): error crosses 1% at two-stream
+  `sigma_G/mean_G ~= 9.8%` (`dp ~= 0.271`, rest-frame stream separation
+  `~0.48 c`, max rest-frame `G ~= 1.03`).  At 3.76% spread it is 0.146%; at
+  7.37% it is 0.568%; at 14.7% it is 2.15%.  The built-in `Gmax=2` warning
+  is far too loose to protect a 1% gradient requirement.
+* **Optics dependence**: a short localized quadrupole (`b1=500`, `G=0.05`,
+  `T=0.8 ns`) is already 1.18% at 3.76% spread.  Do not treat a small energy
+  spread as a guarantee of <1% without checking the actual optics.
+* **Complex transport** (one local quad + global solenoid, `T=2.5 ns`):
+  at 3.76% spread the error is 0.37% at `I=3000`, 3.48% at `I=3500`, and
+  strongly non-monotonic above that (`I=4000` is a near-zero/sign-flip point;
+  `I=5000` is 16.8%, `I=10000` 513%).  Above roughly `I=3500` in this setup
+  the surrogate is >1%; near-zero gradients make relative error unstable.
+  At zero initial spread up to `I=30000` the model gap stayed below 0.12%;
+  `I>=35000` was finite-difference step-sensitive.
+* **High charge density** (single quad, up to `n=10`, 500x baseline):
+  error at 3.76% spread saturates near 0.54%; at zero spread it is below
+  `1e-7`.  High density alone did not cross 1%.
+* **Long transport**: single quad to 16 ns at 3.76% spread stayed at
+  ~0.61%; a valid localized FODO chain to 8 quadrupoles/6.4 ns stayed at
+  0.17% (the `k=1` short case was 1.18%).  Long transport alone did not
+  cross 1% in these valid tests, but it amplifies existing energy-spread
+  error.
+* **Large N** (fixed total charge): at 3.76% spread, `N=64..512` stayed at
+  0.14--0.27%; at 10.7% spread all `N=64..512` were 1.14--2.31% (driven by
+  spread, not cured by `N`).  The weak adjoint itself is capped at `N=64`;
+  `N>64` numbers are stock-FD model gap only.
+* **Weak-adjoint numerical accuracy**: in strong focusing complex decks the
+  weak 3D adjoint at `accuracy(12,12)` can itself exceed 1% error (10.1% at
+  `I=10000`, `dp=0`); it converged to 0.275% at accuracy 14 and 0.075% at
+  accuracy 16.  Use `accuracy(14,14)` or higher for strong-focusing decks and
+  validate locally; the tree model gap can still be >1%.
+
+The tree grouping approximation (`theta=0.5` vs `0.0`) was negligible
+(`<=1.2e-7` relative up to `N=512`) compared with the common-rest-frame/model
+gap.  For any production use near these boundaries, run a local central
+difference; do not certify a tree truth from this surrogate.
+
 **Use smooth field models.**  Hard-edge variants (a `quadrupole` without
 `b1`, `sextupole`, hard-edged `barmagnet`, or an `erect` the particle crosses
 at its boundary) have a discontinuous field derivative.  The tangent ODE does
@@ -100,7 +148,13 @@ neighbouring local-element centers.  Do not overlap two local elements
 (including overlapping fringe ranges) on the assumption that fields add.
 Use `overlaptest()`/GPT's rules, or switch a suitable element to global with
 an ECS override where physically justified.  Global elements (solenoid,
-Gaussian lenses, dipole, bar magnet) superpose normally.
+Gaussian lenses, dipole, bar magnet) superpose normally.  For a fringe
+quadrupole with `b1>0` the local support is `|z-z0| <= L/2 + 10/b1`; `b1=0.5`, `L=0.1`
+therefore extends `+/-20 m` beyond the center, so multiple `b1=0.5` local
+quads overlap unless separated by >40 m.  Use a localized fringe (for example
+`b1=500` with `L=0.04` gives `+/-0.04 m`) or global elements for multi-element
+studies; otherwise AD provider superposition and stock local fields disagree
+spuriously.
 
 The fringe quadrupole also inherits GPT's far-off-axis
 `gptremoveparticle` branch; particle removal is a discontinuous event and is

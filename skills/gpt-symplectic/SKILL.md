@@ -131,6 +131,19 @@ The adjoint workflow calls the same checker and returns
   canonical-momentum conversion.  The gate is expected to reject it.  Use
   `--no-symplectic` only if you explicitly want the uncertified ODE adjoint,
   and treat the result as a reference gradient.
+- A weak 3D adjoint is sometimes proposed as a surrogate for
+  `spacecharge3Dtree`; no true tree adjoint is implemented.  The measured
+  >1% error boundaries for that surrogate (`metric=rms_x`, derivative wrt the
+  first quadrupole `G`, low-energy two-stream beam) are in
+  [docs/spacecharge3d-tree-error.md](../../docs/spacecharge3d-tree-error.md):
+  the reference short `b1=0.5`, `G=5`, `T=1 ns` quad crosses 1% at
+  `sigma_G/mean_G ~= 9.8%`, while localized strong-fringe or solenoid
+  complex optics can cross at 3.76% spread.  Long transport, high charge
+  density, and large `N` alone stayed below 1% at 3.76% spread in the tested
+  valid geometries; 10.7% spread exceeded 1% for `N=64..512`.  In strong
+  focusing complex decks the weak adjoint itself needs `accuracy(14,14)` or
+  higher (at `accuracy(12,12)` a tested solenoid case had 10% numerical error).
+  A passing/disabled gate says nothing about these model errors.
 - The coupled N-body gate and the current canonical form assume a common
   particle mass (future work for mixed-species beams).
 - The GDF ensemble-fit check assumes a linear map over the sampled beam.
