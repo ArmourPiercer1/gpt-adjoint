@@ -173,3 +173,34 @@ def read_gradient(path: str | Path) -> dict:
             meta["param_names"].append(name)
             meta["values"][name] = val
     return meta
+
+
+def read_base_canonical(path: str | Path) -> dict:
+    """Read the canonical-transform K matrices written by ``ad("base",...)``.
+
+    The file stores one 3x3 matrix per base particle, with
+    ``K = q/(m c) * dA/dr`` at the final particle positions.
+    """
+    lines = Path(path).read_text().splitlines()
+    npar = None
+    T = None
+    mats: dict[int, list[list[float]]] = {}
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if parts[0] == "npar":
+            npar = int(parts[1])
+        elif parts[0] == "T":
+            T = float(parts[1])
+        else:
+            if len(parts) != 10:
+                raise ValueError(f"{path}: malformed canonical row")
+            idx = int(parts[0])
+            vals = [float(x) for x in parts[1:]]
+            mats[idx] = [vals[0:3], vals[3:6], vals[6:9]]
+    if npar is None or T is None or len(mats) != npar:
+        raise ValueError(f"{path}: incomplete canonical-transform file")
+    return {"npar": npar, "T": T,
+            "matrices": [mats[i] for i in range(npar)]}

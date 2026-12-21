@@ -86,6 +86,8 @@ struct ADController
   std::vector<int> pids;
   double T = 0.0;
   std::vector<double> seed;
+  double reverse_eps = 0.0;
+  std::vector<double> last_states;  // base mode: last mechanical states (6*npar)
 };
 
 static std::string ad_trim(const std::string &s)
@@ -448,7 +450,10 @@ static void ad_write_gradient(ADController *c)
   FILE *f = std::fopen(c->grad_path.c_str(), "w");
   if (!f) { gptwarning("ad: cannot write gradient file '%s'\n",
                         c->grad_path.c_str()); return; }
-  std::fprintf(f, "# GPT continuous-adjoint gradient\n");
+  std::fprintf(f, "%s\n",
+               c->mode == "reverse"
+                   ? "# GPT nonlinear reverse-perturbation gradient"
+                   : "# GPT continuous-adjoint gradient");
   std::fprintf(f, "nparam %d\n", c->nparams);
   std::fprintf(f, "npar %d\n", c->npar);
   std::fprintf(f, "T %.17g\n", c->T);
@@ -829,6 +834,181 @@ static void ad_init_adjoint(ADController *c, struct odeinfo *oi)
   }
 }
 
+
+static void ad_write_base_canonical(ADController *c)
+{
+  if (c->aux_path.empty()) return;
+  FILE *f = std::fopen(c->aux_path.c_str(), "w");
+  if (!f)
+  {
+    gptwarning("ad: cannot write base canonical file '%s'\n",
+               c->aux_path.c_str());
+    return;
+  }
+  std::fprintf(f, "# GPT AD base canonical transform K\n");
+  std::fprintf(f, "npar %d\n", c->npar);
+  std::fprintf(f, "T %.17g\n", c->last_t);
+  for (int i = 0; i < c->npar; ++i)
+  {
+    double r[3] = {0, 0, 0};
+    if ((int)c->last_states.size() >= 6 * (i + 1))
+      for (int k = 0; k < 3; ++k)
+        r[k] = c->last_states[(size_t)i * 6 + k];
+    double A[3], dAdr[3][3];
+    ad_A_grad(r, c->last_t, A, dAdr);
+    const double kfac = (c->mpar[i] != 0.0)
+        ? c->qpar[i] / (c->mpar[i] * gpt_c) : 0.0;
+    std::fprintf(f, "%d", i);
+    for (int a = 0; a < 3; ++a)
+      for (int b = 0; b < 3; ++b)
+        std::fprintf(f, " %.17g", kfac * dAdr[a][b]);
+    std::fprintf(f, "\n");
+  }
+  std::fclose(f);
+}
+
+static void ad_init_base(ADController *c, struct odeinfo *oi, double t)
+{
+  c->traj_fp = std::fopen(c->traj_path.c_str(), "wb");
+  if (!c->traj_fp)
+    gpterror("ad: cannot open base trajectory file '%s' for writing\n",
+             c->traj_path.c_str());
+  ad_write_header(c, c->traj_fp);
+  c->last_states.assign((size_t)6 * c->npar, 0.0);
+  for (int i = 0; i < c->npar; ++i)
+    if (pars[i].alive)
+      for (int k = 0; k < 6; ++k)
+        c->last_states[(size_t)i * 6 + k] = oi->x[pars[i].odeoff + k];
+  ad_write_record(c, c->traj_fp, t, oi->x.data());
+  c->last_t = t;
+}
+
+static void ad_init_reverse(ADController *c, struct odeinfo *oi)
+{
+  if (!ad_load_trajectory(c))
+    gpterror("ad: cannot read base trajectory '%s' for reverse mode\n",
+             c->traj_path.c_str());
+  if (c->reverse_eps <= 0.0)
+    gpterror("ad: reverse perturbation epsilon must be positive\n");
+  if ((int)pars.size() != c->npar)
+    gpterror("ad: reverse deck has %d particles but base trajectory has %d\n",
+             (int)pars.size(), c->npar);
+  c->adj_par_idx.assign((size_t)c->npar, -1);
+  for (int i = 0; i < c->npar; ++i)
+  {
+    for (int k = 0; k < (int)pars.size(); ++k)
+      if (pars[k].ID == c->pids[i]) { c->adj_par_idx[i] = k; break; }
+    if (c->adj_par_idx[i] < 0)
+      gpterror("ad: cannot map base particle ID %d to the reverse deck",
+               c->pids[i]);
+  }
+  symbol *sym = gptlookup("tmax");
+  if (sym && sym->type == GPTTYPE_DOUBLE)
+    sym->u.val = c->T;
+  else
+    gptinstalldouble("tmax", c->T);
+
+  if (c->nparams > 0)
+  {
+    const int rc = odeaddvar(oi, c->nparams, &c->offset_grad);
+    if (rc) gpterror("ad: odeaddvar failed for reverse gradient accumulator\n");
+    for (int g = 0; g < c->nparams; ++g)
+      oi->x[c->offset_grad + g] = 0.0;
+  }
+}
+
+static void ad_reverse_fpr(double t, const double *x, double *p,
+                           ADController *c)
+{
+  if (c->offset_grad < 0 || c->nparams <= 0) return;
+  const double tbase = c->T - t;
+  const int N = c->npar;
+  ADInterp interp;
+  const bool interp_ok = ad_interp_prepare(c, tbase, interp);
+  std::vector<double> gradsum((size_t)c->nparams, 0.0);
+
+#pragma omp parallel num_threads(gptCPUs) if(gptCPUs>1 && N>8)
+  {
+    std::vector<double> local_g((size_t)c->nparams, 0.0);
+    std::vector<double> dEdp_g((size_t)c->nparams * 3, 0.0);
+    std::vector<double> dBdp_g((size_t)c->nparams * 3, 0.0);
+#pragma omp for schedule(static)
+    for (int i = 0; i < N; ++i)
+    {
+      const int k = c->adj_par_idx[i];
+      if (k < 0 || !pars[k].alive) continue;
+      if (tbase < c->tstart[i] - 1e-30) continue;
+      double zb[6];
+      if (!interp_ok || !ad_state_at_prepared(c, interp, i, zb)) continue;
+      const double *uc = x + pars[k].odeoff;
+
+      double wr[3], wp[3];
+      for (int a = 0; a < 3; ++a)
+      {
+        wr[a] = (uc[a] - zb[a]) / c->reverse_eps;
+        wp[a] = (-uc[3 + a] - zb[3 + a]) / c->reverse_eps;
+      }
+
+      double A[3], dAdr[3][3];
+      ad_A_grad(zb, tbase, A, dAdr);
+      const double kfac = (c->mpar[i] != 0.0)
+          ? c->qpar[i] / (c->mpar[i] * gpt_c) : 0.0;
+      double K[3][3];
+      for (int a = 0; a < 3; ++a)
+        for (int b = 0; b < 3; ++b) K[a][b] = kfac * dAdr[a][b];
+
+      double mu[6];
+      for (int a = 0; a < 3; ++a)
+      {
+        double rho = 0.0;
+        for (int b = 0; b < 3; ++b)
+          rho += (K[a][b] - K[b][a]) * wr[b];
+        mu[a] = -rho - wp[a];
+        mu[3 + a] = wr[a];
+      }
+
+      std::fill(dEdp_g.begin(), dEdp_g.end(), 0.0);
+      std::fill(dBdp_g.begin(), dBdp_g.end(), 0.0);
+      for (ADProvider *pr : ad_provider_list())
+      {
+        double Ew[3], Bw[3], dEdr_w[3][3], dBdr_w[3][3];
+        double dEdp_p[AD_MAX_LOCAL_PARAMS][3], dBdp_p[AD_MAX_LOCAL_PARAMS][3];
+        ad_eval_wcs_full(pr, zb, tbase, Ew, Bw, dEdr_w, dBdr_w,
+                         dEdp_p, dBdp_p);
+        for (int j = 0; j < pr->nlocal; ++j)
+        {
+          const int g = ad_param_global(pr, j);
+          if (g < 0 || g >= c->nparams) continue;
+          for (int a = 0; a < 3; ++a)
+          {
+            dEdp_g[(size_t)g * 3 + a] += dEdp_p[j][a];
+            dBdp_g[(size_t)g * 3 + a] += dBdp_p[j][a];
+          }
+        }
+      }
+
+      const double pvec[3] = {zb[3], zb[4], zb[5]};
+      const double Gb = std::sqrt(1.0 + pvec[0]*pvec[0] +
+                                       pvec[1]*pvec[1] + pvec[2]*pvec[2]);
+      for (int g = 0; g < c->nparams; ++g)
+      {
+        double dF[6];
+        ad_force_param_derivative(pvec, Gb, c->qpar[i], c->mpar[i],
+                                  &dEdp_g[(size_t)g * 3],
+                                  &dBdp_g[(size_t)g * 3], dF);
+        double dot = 0.0;
+        for (int a = 0; a < 6; ++a) dot += mu[a] * dF[a];
+        local_g[(size_t)g] += dot;
+      }
+    }
+#pragma omp critical
+    for (int g = 0; g < c->nparams; ++g)
+      gradsum[(size_t)g] += local_g[(size_t)g];
+  }
+  for (int g = 0; g < c->nparams; ++g)
+    p[c->offset_grad + g] = gradsum[(size_t)g];
+}
+
 static void ad_ini(double t, double dt, struct odeinfo *oi, ADController *c)
 {
   (void)dt;
@@ -847,7 +1027,7 @@ static void ad_ini(double t, double dt, struct odeinfo *oi, ADController *c)
   ad_resolve_selectors(c);
   ad_allocate_buffers(c->npar);
 
-  if (c->mode == "forward")
+  if (c->mode == "forward" || c->mode == "base")
   {
     c->odeoffs.resize(c->npar);
     c->qpar.resize(c->npar);
@@ -858,8 +1038,11 @@ static void ad_ini(double t, double dt, struct odeinfo *oi, ADController *c)
       c->qpar[i] = pars[i].q;
       c->mpar[i] = pars[i].m;
     }
-    ad_init_forward(c, oi, t);
+    if (c->mode == "base") ad_init_base(c, oi, t);
+    else ad_init_forward(c, oi, t);
   }
+  else if (c->mode == "reverse")
+    ad_init_reverse(c, oi);
   else
     ad_init_adjoint(c, oi);
 }
@@ -1390,9 +1573,14 @@ static void ad_adjoint_fpr(double t, const double *x, double *p,
       p[c->offset_grad + g] = gradsum[(size_t)g];
 }
 
+static void ad_reverse_fpr(double t, const double *x, double *p,
+                           ADController *c);
+
 static void ad_fpr(double t, const double *x, double *p, ADController *c)
 {
   if (c->mode == "forward") ad_forward_fpr(t, x, p, c);
+  else if (c->mode == "base") return;
+  else if (c->mode == "reverse") ad_reverse_fpr(t, x, p, c);
   else ad_adjoint_fpr(t, x, p, c);
 }
 
@@ -1401,10 +1589,25 @@ static void ad_end(double tstart, double tend, double dt,
                    ADController *c, void *stepinfo)
 {
   (void)tstart; (void)dt; (void)xstart; (void)stepinfo;
-  if (!c->initialized || c->mode != "forward" || !c->traj_fp) return;
+  if (!c->initialized || !c->traj_fp) return;
+  if (c->mode != "forward" && c->mode != "base") return;
   if (tend <= c->last_t) return;
   ad_write_record(c, c->traj_fp, tend, xend);
+  if (c->mode == "base")
+  {
+    if ((int)c->last_states.size() != 6 * c->npar)
+      c->last_states.assign((size_t)6 * c->npar, 0.0);
+    for (int i = 0; i < c->npar; ++i)
+    {
+      if (!pars[i].alive) continue;
+      for (int k2 = 0; k2 < 6; ++k2)
+        c->last_states[(size_t)i * 6 + k2] =
+            xend[pars[i].odeoff + k2];
+    }
+  }
 }
+
+static void ad_write_base_canonical(ADController *c);
 
 static void ad_terminate(ADController *c)
 {
@@ -1412,6 +1615,11 @@ static void ad_terminate(ADController *c)
   if (c->mode == "forward")
   {
     ad_write_jacobian(c);
+    if (c->traj_fp) { std::fclose(c->traj_fp); c->traj_fp = nullptr; }
+  }
+  else if (c->mode == "base")
+  {
+    ad_write_base_canonical(c);
     if (c->traj_fp) { std::fclose(c->traj_fp); c->traj_fp = nullptr; }
   }
   else
@@ -1438,7 +1646,7 @@ void ad_init(gptinit *init)
   ADController *c = new ADController();
   c->mode = ad_trim(gptgetargstring(init, 1));
   c->traj_path = gptgetargstring(init, 2);
-  if (c->mode == "forward" || c->mode == "check")
+  if (c->mode == "forward" || c->mode == "check" || c->mode == "base")
   {
     c->aux_path = gptgetargstring(init, 3);
     for (int i = 4; i <= n; ++i)
@@ -1454,15 +1662,26 @@ void ad_init(gptinit *init)
     for (int i = 5; i <= n; ++i)
       c->selectors.push_back(gptgetargstring(init, i));
   }
+  else if (c->mode == "reverse")
+  {
+    if (n < 4)
+      gpterror("Syntax: %s(\"reverse\",traj,grad,epsilon,[selectors...])\n",
+               gptgetname(init));
+    c->grad_path = gptgetargstring(init, 3);
+    c->reverse_eps = std::strtod(gptgetargstring(init, 4), nullptr);
+    for (int i = 5; i <= n; ++i)
+      c->selectors.push_back(gptgetargstring(init, i));
+  }
   else
   {
-    gpterror("ad: unknown mode '%s' (use forward, check or adjoint)\n",
-             c->mode.c_str());
+    gpterror("ad: unknown mode '%s' (use forward, check, adjoint, base or "
+             "reverse)\n", c->mode.c_str());
   }
+  ad_reverse_b_sign() = (c->mode == "reverse") ? -1.0 : 1.0;
 
   odeaddinifunction(ODEFNC_USR, ad_ini, c);
   odeaddfprfunction(ODEFNC_USR, ad_fpr, c);
-  if (c->mode == "forward" || c->mode == "check")
+  if (c->mode == "forward" || c->mode == "check" || c->mode == "base")
     odeaddendfunction(ODEFNC_USR, ad_end, c);
   gptaddmainfunction(GPTMAINFNC_TER, ad_terminate, c);
   gptaddmainfunction(GPTMAINFNC_EXT, ad_delete_controller, c);

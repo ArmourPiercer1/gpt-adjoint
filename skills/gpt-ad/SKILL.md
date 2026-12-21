@@ -71,7 +71,7 @@ extensions (all off by default) are:
   stored base time; the canonical gate uses a time-dependent vector potential.
 
 General element positions/orientations, initial-distribution parameters,
-`spacecharge3Dmesh/tree`, 1D maps,
+`spacecharge3Dmesh`, 1D maps,
 numerical RF maps (`map*_TM`, complex maps), the remaining RF variants
 (`trwlinac`, `trwlinbm`, `GLmm`, undulators, `wakefield`), BEM/CSR, and
 particle-loss/scattering elements remain unsupported; the converter fails
@@ -81,11 +81,18 @@ closed on them.  See
 [docs/field-maps.md](../../docs/field-maps.md), as well as
 [docs/rf-fields.md](../../docs/rf-fields.md).
 
-`spacecharge3Dtree` currently has no derivative-capable GPT interface (the
-BHtree API exposes only force/potential values), so no true tree adjoint is
-implemented.  `spacecharge3Dmesh` is intentionally out of scope for weak
-support; its energy-spread study is retained only as a negative result in
-[docs/space-charge.md](../../docs/space-charge.md).
+`spacecharge3Dtree` has no derivative-capable GPT interface (the BHtree API
+exposes only force/potential values), so no true tree tangent/costate adjoint
+is implemented.  A separate nonlinear **reverse-perturbation** path
+(`gradient_reverse` / `gpt-ad reverse`) runs the stock tree dynamics backward
+with a small terminal perturbation and differentiates selected static
+external-field parameters; it needs no tree derivative but must be
+`epsilon`/`dtmax`-converged and validated against tree FD.  See
+[docs/reverse-perturbation.md](../../docs/reverse-perturbation.md).  The
+continuous-adjoint weak `spacecharge3D` path is still only a surrogate for
+the different `spacecharge3Dtree` model.  `spacecharge3Dmesh` is intentionally
+out of scope for weak support; its energy-spread study is retained only as a
+negative result in [docs/space-charge.md](../../docs/space-charge.md).
 
 Do not confuse the models: the weak 3D adjoint is the **exact ODE adjoint of
 `spacecharge3D` itself**.  In ordinary/low-spread validated decks it matches

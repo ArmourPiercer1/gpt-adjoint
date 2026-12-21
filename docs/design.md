@@ -95,9 +95,19 @@ adjoint run.  The cost is:
 
 `P` adds no GPT solves.  This is the requested "one forward + one adjoint"
 structure.  Compared with the paper's nonlinear small-lambda time-reversal
-recipe, the equations are linearized exactly and no `lambda` perturbation must
-be tuned.  The paper's electrode-boundary (Eq. 6) sensitivity is a special
-case for boundary parameters and is not part of v1.
+recipe, these equations are linearized exactly and no `lambda` perturbation
+must be tuned.  The paper's electrode-boundary (Eq. 6) sensitivity is a
+special case for boundary parameters and is not part of v1.
+
+The paper's nonlinear recipe is also implemented as a separate,
+static-field path (`gradient_reverse` / `gpt-ad reverse`): one nonlinear base
+forward run and one nonlinear reverse-perturbed run, with no tangent or
+costate ODE.  It supports stock `spacecharge3Dtree` dynamics, for which no
+derivative-capable tree interface exists, and differentiates selected static
+external field parameters.  It requires tuning the perturbation amplitude and
+the base/reverse time grid and does not use the linearized symplectic gate.
+The derivation and measured behavior are in
+[reverse-perturbation.md](reverse-perturbation.md).
 
 The backward integration uses the stored forward trajectory and a four-point
 Lagrange interpolation of each particle state.  The forward trajectory is
@@ -236,10 +246,13 @@ source-position and source-momentum derivative blocks (including the
 velocity-dependent Lorentz boost and `p x E'` magnetic term) to the N-body
 Jacobian.  The forward/adjoint driver requires explicit
 `features.weak_space_charge` and normally `--no-symplectic`.  The
-`spacecharge3Dmesh` Poisson solver and `spacecharge3Dtree` Barnes-Hut solver
-are not differentiated; only finite-difference model comparisons are
-reported in [space-charge.md](space-charge.md).  CSR and BEM remain outside
-the current model.
+The `spacecharge3Dmesh` Poisson solver and `spacecharge3Dtree` Barnes-Hut
+solver are not differentiated; only finite-difference model comparisons are
+reported in [space-charge.md](space-charge.md).  The separate nonlinear
+reverse-perturbation path can use the stock tree dynamics for external-field
+parameters without a tree derivative; see
+[reverse-perturbation.md](reverse-perturbation.md).  CSR and BEM remain
+outside the current model.
 
 ## 8. Static field-map extension
 

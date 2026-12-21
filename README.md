@@ -6,8 +6,8 @@ dynamics*, Phys. Plasmas **26**, 013109 (2019),
 [DOI 10.1063/1.5079629](https://doi.org/10.1063/1.5079629), for GPT
 (General Particle Tracer).
 
-The implementation is a **continuous-adjoint (reverse-mode) sensitivity
-solver**, not a finite-difference wrapper:
+The primary implementation is a **continuous-adjoint (reverse-mode)
+sensitivity solver**, not a finite-difference wrapper:
 
 * **one forward GPT solve** computes the base particles, a dense base
   trajectory, and the 6D canonical state-transport Jacobian;
@@ -15,6 +15,16 @@ solver**, not a finite-difference wrapper:
 * if it passes, **one adjoint GPT solve** integrates the costate and
   accumulates `dM/dθ` for **all selected field-element parameters**;
 * if it fails, the API returns `available=false` and launches no adjoint solve.
+
+A second path implements the target paper's **nonlinear small-peak
+perturbation + backward integration** recipe (`gradient_reverse` / `gpt-ad
+reverse`).  It uses one nonlinear base run and one nonlinear reverse run with
+a small metric-dependent terminal perturbation and no state/tree Jacobian.
+It is slower and more tuning-sensitive than the linearized continuous adjoint,
+but it supports stock `spacecharge3Dtree` dynamics, for which no
+derivative-capable tree interface exists.  Only static external field
+parameters are differentiated by this path.  See
+[docs/reverse-perturbation.md](docs/reverse-perturbation.md).
 
 For `P` parameters the production cost is therefore **two GPT solves**, not
 `P+1` (finite differences) or `2P` (central finite differences).  The forward
@@ -25,13 +35,15 @@ several unrelated scalar metrics are requested, each metric needs its own
 adjoint seed/solve (still independent of `P`).
 
 The target paper uses the symplectic reciprocity of Hamiltonian dynamics and a
-time-reversed perturbed trajectory.  Here the same two-pass structure is
-realized as the standard continuous adjoint of the GPT particle ODE.  The
-paper's electrode-boundary/coil-current sensitivity formula (its Eq. 6) is not
-implemented; this version differentiates selected scalar input-function
-parameters of supported field elements, plus the field-scale and local
-translation parameters of static field maps and the scalar amplitude, phase,
-frequency, and geometry parameters of supported analytic RF elements.
+time-reversed perturbed trajectory.  The continuous-adjoint path realizes the
+same two-pass structure by linearizing the GPT particle ODE exactly; the
+`gradient_reverse` path realizes the paper's nonlinear small-perturbation
+recipe directly.  The paper's electrode-boundary/coil-current sensitivity
+formula (its Eq. 6) is not implemented; this version differentiates selected
+scalar input-function parameters of supported field elements, plus the
+field-scale and local translation parameters of static field maps and the
+scalar amplitude, phase, frequency, and geometry parameters of supported
+analytic RF elements (the reverse path supports static fields only).
 
 **Status and limits:** [docs/status.md](docs/status.md) is the authoritative
 list of what is implemented, what is deliberately unsupported, and the future
@@ -77,6 +89,11 @@ python3 -m gpt_ad gradient examples/rf_tm010.in work_rf \
 python3 -m gpt_ad gradient examples/spacecharge3d_weak.in work_wsc \
     --metric rms_x --selectors quad1.G \
     --weak-space-charge --no-symplectic --tol 1e-5
+
+# Nonlinear small-perturbation + reverse-run gradient (static fields/tree)
+python3 -m gpt_ad reverse examples/quad_beam.in work_rev \
+    --metric rms_x --selectors quad1.G --epsilon 1e-5 --max-step 1e-11 \
+    --no-symplectic
 ```
 
 Output is JSON; a successful result contains the gradient dictionary,
@@ -90,7 +107,7 @@ For an installed package, set `GPT_AD_EXE` to your built executable (or pass
 The Python API is:
 
 ```python
-from gpt_ad import Config, gradient, check_symplectic, load_config
+from gpt_ad import Config, gradient, gradient_reverse, check_symplectic, load_config
 
 r = gradient("examples/quadrupole.in", "work_quad", "mean_x",
              selectors=["quad1.G"], symplectic_tol=1e-5)
@@ -108,6 +125,12 @@ r = gradient("examples/fieldmap3d.in", "work_map", "mean_x", config=cfg)
 cfg = Config(enable_rf=True)
 r = gradient("examples/rf_tm010.in", "work_rf", "mean_z",
              selectors=["tm010cyl1.A"], config=cfg)
+
+# Nonlinear reverse-perturbation path (supports stock spacecharge3Dtree;
+# tune epsilon and dtmax for the deck)
+r = gradient_reverse("my_tree_deck.in", "work_rev", "rms_x",
+                     selectors=["quad1.G"], epsilon=1e-5,
+                     max_step=1e-11, config=Config(symplectic_enabled=False))
 ```
 
 The caller's data-processing script supplies the metric's terminal derivative
@@ -208,7 +231,7 @@ unavailable.
 |---|---|---|
 | `spacecharge3Dclassic` | full coupled canonical adjoint, `(6N)×(6N)` gate | **supported**, `N <= 64`; electrostatics only |
 | `spacecharge3D` | weak ODE adjoint exact for its own relativistic pairwise model | **basically reliable within validated range**; `N <= 64`, non-canonical gate, validate strong complex decks |
-| `spacecharge3Dtree` | **no true tree adjoint**; weak 3D is only a surrogate | **dangerous as a tree surrogate**; use stock tree FD/local checks or another validated model |
+| `spacecharge3Dtree` | **no true tree tangent/costate adjoint**; `gradient_reverse` uses stock tree dynamics with a nonlinear reverse-perturbed run for external-field parameters | **supported by the reverse path** after `epsilon`/`dtmax` convergence checks; weak 3D remains only a surrogate |
 | `spacecharge3Dmesh` | none | intentionally unsupported; mesh FD was non-monotonic |
 
 `spacecharge3Dclassic` — free-space, non-relativistic pairwise
@@ -228,9 +251,15 @@ when used to approximate `spacecharge3Dtree`.  Strong complex decks still
 need explicit `dtmax`/accuracy and a local validation; the weak adjoint is
 capped at `N=64`.
 
-`spacecharge3Dtree` has no enabled adjoint: the installed GPT tree API exposes
-only force/potential evaluation, not tree nodes, interaction lists, or
-derivatives.  The weak 3D adjoint used as a tree surrogate can exceed 1% for
+`spacecharge3Dtree` has no tangent/costate adjoint: the installed GPT tree API
+exposes only force/potential evaluation, not tree nodes, interaction lists, or
+derivatives.  The nonlinear `gradient_reverse` path nevertheless supports stock
+tree dynamics for selected external field parameters (not for tree parameters
+or particle-loss events).  It reverses the full tree force and needs no tree
+derivative.  Its accuracy depends on the perturbation size and on resolving
+the base/reverse time grid; see
+[docs/reverse-perturbation.md](docs/reverse-perturbation.md).  The weak 3D
+adjoint used as a tree surrogate can exceed 1% for
 the reference short quadrupole above about 9.8% two-stream energy spread,
 already exceeds 1% at 3.76% spread for localized strong-fringe optics, and
 the single-quad + strong-solenoid current scan is non-monotonic and

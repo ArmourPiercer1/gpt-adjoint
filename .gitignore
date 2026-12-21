@@ -9,6 +9,7 @@ tests/_work/
 tests/_bench/
 tests/_work_rf/
 tests/_work_sc3d_energy/
+tests/_work_reverse*/
 work_*/
 examples/work_*/
 *.gdf

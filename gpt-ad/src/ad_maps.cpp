@@ -209,7 +209,8 @@ static int ad_map_sim_generic(gptpar *par, double t, Info *info)
     return 0;
   }
   par->E[0] = E[0]; par->E[1] = E[1]; par->E[2] = E[2];
-  par->B[0] = B[0]; par->B[1] = B[1]; par->B[2] = B[2];
+  const double bs = ad_reverse_b_sign();
+  par->B[0] = bs * B[0]; par->B[1] = bs * B[1]; par->B[2] = bs * B[2];
   ad_store_local(info, ipar, true, dEdr, dBdr, dEdp, dBdp);
   return 1;
 }

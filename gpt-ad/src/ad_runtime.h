@@ -18,6 +18,11 @@
 static inline double ad_val(double x) { return x; }
 static inline double ad_val(const ad::Jet &x) { return x.v; }
 
+// Field sign for the nonlinear reverse-perturbation path.  Reverse integration
+// of static fields uses p -> -p, B -> -B while E is unchanged.  The providers
+// still expose base (unflipped) derivatives for gradient accumulation.
+inline double &ad_reverse_b_sign() { static double s = 1.0; return s; }
+
 // A field element that exposes the automatic-derivative information needed by
 // the forward/adjoint driver.  The base class handles the coordinate
 // transforms and the per-particle WCS derivative buffers; each concrete

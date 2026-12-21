@@ -66,6 +66,14 @@ SPACE_CHARGE_WEAK: dict[str, SupportedElement] = {
         "adspacecharge3D", (), "weak_spacecharge"),
 }
 
+# Optional space-charge models left untouched by the nonlinear reverse
+# perturbation method.  It propagates the original model in both directions
+# and only needs derivatives of selected external field elements, so these
+# models do not need a differentiable Python/C++ force implementation.
+STOCK_REVERSE_SPACE_CHARGE: set[str] = {
+    "spacecharge3Dclassic", "spacecharge3D", "spacecharge3Dtree",
+}
+
 # Analytic RF elements supported in the first RF pass.  Only scalar field
 # parameters are exposed; integer mode indices are fixed.  For cylindrical
 # TM modes the length L only affects the support boundary (the field is
@@ -290,12 +298,27 @@ def convert_deck(
     enable_weak_space_charge: bool = False,
     enable_field_maps: bool = False,
     enable_rf: bool = False,
+    reverse_eps: float | None = None,
 ) -> ConvertedDeck:
-    """Convert *input_deck* and optionally write the result to *output_deck*."""
-    if mode not in {"forward", "adjoint"}:
-        raise DeckConversionError("mode must be 'forward' or 'adjoint'")
+    """Convert *input_deck* and optionally write the result to *output_deck*.
+
+    Modes ``base`` and ``reverse`` implement the nonlinear reverse-perturbation
+    method.  In those modes the stock static space-charge models listed in
+    :data:`STOCK_REVERSE_SPACE_CHARGE` are left untouched; for ``base`` the
+    ``state`` argument names the canonical-transform output file, and for
+    ``reverse`` ``T`` and ``reverse_eps`` are required.
+    """
+    if mode not in {"forward", "adjoint", "base", "reverse"}:
+        raise DeckConversionError(
+            "mode must be 'forward', 'adjoint', 'base', or 'reverse'")
     if mode == "adjoint" and T is None:
         raise DeckConversionError("adjoint mode requires the forward final time T")
+    if mode == "reverse" and (T is None or reverse_eps is None):
+        raise DeckConversionError(
+            "reverse mode requires T and reverse_eps")
+    if mode in {"base", "reverse"} and enable_rf:
+        raise DeckConversionError(
+            "reverse perturbation supports static fields only; RF is not supported")
     text = Path(input_deck).read_text(encoding="utf-8")
     if selectors is None:
         default_selectors = True
@@ -323,6 +346,13 @@ def convert_deck(
         if kw == "ad":
             raise DeckConversionError(
                 "deck already contains an ad(...) controller; remove it first")
+        if mode in {"base", "reverse"} and kw in STOCK_REVERSE_SPACE_CHARGE:
+            # Keep the original algorithm in the nonlinear base/reverse runs.
+            continue
+        if mode in {"base", "reverse"} and kw in RF_SUPPORTED:
+            raise DeckConversionError(
+                "reverse perturbation supports static fields only; RF element "
+                f"'{kw}' is not supported")
         if kw in active_supported:
             spec = active_supported[kw]
             count = counts.get(kw, 0) + 1
@@ -414,6 +444,17 @@ def convert_deck(
         if sel_items:
             args += ", " + sel_items
         controller = f'ad("forward", {args});'
+    elif mode == "base":
+        args = f'"{traj}", "{state}"'
+        if sel_items:
+            args += ", " + sel_items
+        controller = f'ad("base", {args});'
+    elif mode == "reverse":
+        assert T is not None and reverse_eps is not None
+        args = f'"{traj}", "{grad}", "{float(reverse_eps):.17g}"'
+        if sel_items:
+            args += ", " + sel_items
+        controller = f'ad("reverse", {args});'
     else:
         args = f'"{traj}", "{seed}", "{grad}"'
         if sel_items:
@@ -423,6 +464,12 @@ def convert_deck(
     if mode == "adjoint":
         extra = (
             "\n# --- GPT AD adjoint driver ---\n"
+            f"tmax = {float(T):.17g};\n"
+            f"tout({float(T):.17g});\n"
+        )
+    elif mode == "reverse":
+        extra = (
+            "\n# --- GPT AD reverse perturbation driver ---\n"
             f"tmax = {float(T):.17g};\n"
             f"tout({float(T):.17g});\n"
         )

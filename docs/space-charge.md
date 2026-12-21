@@ -8,9 +8,14 @@ This document covers:
   **`spacecharge3D`** model; and
 * the finite-difference study of **`spacecharge3Dtree`** and
   **`spacecharge3Dmesh`**, for which no derivative of the internal
-  tree/Poisson solver is implemented.  `spacecharge3Dmesh` is intentionally
-  **not offered as a weak-support target**; the study is kept only as a
-  negative result.
+  tree/Poisson solver is implemented; and
+* the nonlinear **`gradient_reverse`** path, which reverses stock
+  `spacecharge3Dtree` (and stock `spacecharge3D`/`classic`) dynamics with a
+  small terminal perturbation and needs no tree derivative, but only for
+  selected static external-field parameters.  See
+  [reverse-perturbation.md](reverse-perturbation.md).
+  `spacecharge3Dmesh` is intentionally **not offered as a weak-support
+  target**; the study is kept only as a negative result.
 
 It does **not** include CSR, BEM, image charges, or a validated Hamiltonian
 canonical treatment of the relativistic pairwise self-field.
@@ -21,7 +26,7 @@ canonical treatment of the relativistic pairwise self-field.
 |---|---|---|
 | `spacecharge3Dclassic` | full coupled canonical adjoint; `(6N)×(6N)` gate | supported up to `N=64`; electrostatic model; validated against FD |
 | `spacecharge3D` | weak ODE adjoint, exact for the relativistic pairwise model | **basically reliable within the validated range** (`~1e-5` vs FD in ordinary/low-spread decks); `N<=64`; gate normally fails by construction; strong complex/finite-spread decks need explicit `dtmax`, higher accuracy, and local validation |
-| `spacecharge3Dtree` | **none** | weak 3D is only a surrogate; measured model gap can exceed 1% and has no stable strong-solenoid current threshold; **do not treat it as a tree adjoint** |
+| `spacecharge3Dtree` | **no tree tangent/costate adjoint**; `gradient_reverse` gives a tree-model gradient for external static fields | reverse path validated vs tree FD (e.g. `~1.6e-4` at baseline with tuned step/epsilon); complex strong-solenoid case can lose accuracy and is a known convergence warning; weak 3D is only a surrogate |
 | `spacecharge3Dmesh` | none | intentionally unsupported; finite-difference mesh gradient was non-monotonic |
 
 Thus the weak 3D adjoint is not a surrogate for `spacecharge3D` itself: it
@@ -217,7 +222,11 @@ Interpretation:
 The tree/mesh columns are finite-difference **model differences**, not a true
 mesh/tree adjoint error.  Differentiating the adaptive Poisson solver or the
 Barnes-Hut tree would be required to make the same adjoint-vs-FD statement
-for those two models.
+for those two models.  The separate nonlinear reverse-perturbation path does
+not differentiate either solver and therefore supplies a gradient for the
+stock tree model only through external field parameters.  It is not a true
+tree adjoint and its accuracy depends on the perturbation/time-step
+convergence protocol; see [reverse-perturbation.md](reverse-perturbation.md).
 
 ## Tree/mesh solver interface findings
 
@@ -253,7 +262,10 @@ BHtree implementation from GPT (with interaction-list/multipole access or an
 AD-enabled traversal) or our own differentiable Barnes-Hut tree.  In
 addition, the tree is rebuilt every RHS and its opening/closing decisions are
 piecewise; a derivative obtained by freezing a tree is not automatically the
-derivative of the adaptive tree algorithm.
+derivative of the adaptive tree algorithm.  The nonlinear
+reverse-perturbation path sidesteps this by running the stock tree forward
+and backward and differentiating only the external field elements; it works
+for the tree model, not for tree-model parameters.
 
 The common-rest-frame pieces (`Go`, `GBo`, `avgr`, and the boost formulas) are
 visible and differentiable in `sc3dtree.c`.  A restricted leaf-exact

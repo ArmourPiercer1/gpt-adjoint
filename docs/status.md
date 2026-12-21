@@ -1,6 +1,6 @@
 # Project status, limits, and roadmap
 
-Last updated: 2026-12-19.  This is the product-level reference for what the
+Last updated: 2026-12-21.  This is the product-level reference for what the
 GPT continuous-adjoint module currently does and does not do.  The numerical
 gates and measured results are in [performance.md](performance.md),
 [space-charge.md](space-charge.md), [field-maps.md](field-maps.md), and
@@ -18,12 +18,22 @@ multiply the number of solves.
 * **Continuous adjoint**: canonical transport Jacobian, canonical symplectic
   gate, backward costate integration, and one-run accumulation of all selected
   scalar parameters.
+* **Nonlinear reverse-perturbation gradient** (`gradient_reverse` /
+  `gpt-ad reverse`): one nonlinear base run and one nonlinear reverse run
+  with a small metric-dependent canonical terminal perturbation.  It supports
+  stock `spacecharge3Dtree` dynamics with no tree derivative and selected
+  static external field parameters; it is more `epsilon`/timestep-sensitive
+  than the continuous adjoint and is static-field only.  See
+  [reverse-perturbation.md](reverse-perturbation.md).
 * **Analytic field elements** (scalar input-function parameters):
   `quadrupole`, `solenoid`, `erect`, `ezgauss`, `bzgauss`, `bzsolenoid`,
   `sextupole`, `magdipole`, `barmagnet`.
 * **Free-space pairwise space charge**: the GPT `spacecharge3Dclassic`
   electrostatic model, with the full N-body tangent and costate coupling.
-  This is opt-in and limited to small ensembles (64 particles).
+  This is opt-in and limited to small ensembles (64 particles).  The
+  reverse-perturbation path can also propagate stock
+  `spacecharge3Dclassic`/`spacecharge3D`/`spacecharge3Dtree` without the
+  64-particle adjoint cap (external-field parameters only).
 * **Weak relativistic pairwise space charge**: `spacecharge3D` with its
   velocity-dependent self-fields.  This is explicitly opt-in
   (`features.weak_space_charge` / `--weak-space-charge`); the canonical gate
@@ -71,6 +81,12 @@ The tests in [tests/run_validation.py](../tests/run_validation.py) check:
 all ten analytic RF elements, their canonical gates, and their gradients
 against stock-GPT central differences.
 
+[tests/run_reverse_validation.py](../tests/run_reverse_validation.py) checks
+the nonlinear reverse-perturbation path on the uniform electric field, the
+fringe quadrupole, and a small stock-`spacecharge3Dtree` central-difference
+reference.  The default validation suite includes a light uniform-field
+reverse check.
+
 [tests/run_spacecharge3d_energy_spread.py](../tests/run_spacecharge3d_energy_spread.py)
 is the heavier energy-spread study for `spacecharge3D`,
 `spacecharge3Dtree`, and `spacecharge3Dmesh`; its data and curve are discussed
@@ -100,12 +116,16 @@ stock-FD portion is reproducible with
   ODE adjoint is exact for the pairwise model and matches finite differences
   to about `1e-5` relative in the study decks, but it carries no canonical
   certificate and is not a general replacement for a validated gradient.
-  `spacecharge3Dtree` has no implemented adjoint: the installed GPT tree API
-  only evaluates the field/potential and does not expose nodes, multipoles,
-  interaction lists, or derivatives.  A true tree adjoint would need a
-  derivative-capable Barnes-Hut implementation.  The weak 3D adjoint is exact
-  for `spacecharge3D` itself (subject to numerical convergence) and is only a
-  **surrogate** when applied to the different `spacecharge3Dtree` model.
+  `spacecharge3Dtree` has no implemented tangent/costate adjoint: the
+  installed GPT tree API only evaluates the field/potential and does not
+  expose nodes, multipoles, interaction lists, or derivatives.  The nonlinear
+  `gradient_reverse` path supplies a tree gradient for external static field
+  parameters by reversing the stock tree dynamics; it does not provide tree
+  parameter derivatives and needs `epsilon`/`dtmax` convergence checks.  A
+  true tree adjoint would need a derivative-capable Barnes-Hut
+  implementation.  The weak 3D adjoint is exact for `spacecharge3D` itself
+  (subject to numerical convergence) and is only a **surrogate** when applied
+  to the different `spacecharge3Dtree` model.
   Accordingly, `spacecharge3D` is basically reliable in validated ordinary
   decks, while `spacecharge3Dtree` is not safe to treat this way.  The
   measured surrogate/model error is
@@ -124,9 +144,10 @@ stock-FD portion is reproducible with
 * `spacecharge3Dmesh` is intentionally out of scope for weak support: its
   gradient was numerically unstable in the study and no defensible
   differentiable PIC/Poisson interface is exposed.  The finite-difference
-  curve is retained only as a negative result.  `spacecharge3Dmesh`,
-  `spacecharge3Dtree`, 2D space-charge models, `spacechargeP2Pgpu`, CSR, and
-  all BEM/charge-solver elements are **unsupported by the adjoint**.
+  curve is retained only as a negative result.  `spacecharge3Dmesh`, 2D space-charge models, `spacechargeP2Pgpu`, CSR, and
+  all BEM/charge-solver elements remain **unsupported by both gradient paths**
+  (the reverse path handles `spacecharge3Dtree` only among the stock
+  space-charge models not implemented by the continuous adjoint).
 * Only **static** field maps are supported.  `map1D_*`, `map25D_*`,
   `map2Dr_*`, `map3D_V/TM/Ecomplex/Hcomplex`, and map data/grid
   differentiation are not implemented.  Map rotation parameters are not

@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "python"))
 
 from gpt_ad import (  # noqa: E402
     Config, DeckConversionError, check_symplectic, convert_deck,
-    expand_selectors, gradient,
+    expand_selectors, gradient, gradient_reverse,
 )
 
 
@@ -144,6 +144,27 @@ def main() -> int:
         rep = r.forward.symplectic()
         check("weak spacecharge3D gate fails as expected", not rep.ok,
               f"relative={rep.relative:.3g}")
+
+    # 8c. Nonlinear small-perturbation reverse gradient on the uniform field.
+    #     The method is independent of the tangent/adjoint implementation; it
+    #     needs an explicit small step and perturbation for this short test.
+    rev_deck = WORK / "uniform_reverse.in"
+    rev_text = (ROOT / "examples" / "uniform_field.in").read_text()
+    rev_deck.write_text(
+        "accuracy(14,14);\n" +
+        rev_text.replace("accuracy(10,10);", ""))
+    r_rev = gradient_reverse(
+        rev_deck, WORK / "uniform_reverse", "mean_z",
+        epsilon=1e-5, max_step=1e-11,
+        config=Config(symplectic_enabled=False))
+    check("reverse uniform available", r_rev.available, r_rev.reason or "")
+    if r_rev.gradients:
+        check("reverse uniform dmean_z/dE",
+              relerr(r_rev.gradients["erect1.E"], -8.536856841052174e-8) < 1e-4,
+              f"got {r_rev.gradients['erect1.E']:.12g}")
+        check("reverse uses one base + one reverse run",
+              r_rev.as_dict()["base_runs"] == 1 and
+              r_rev.as_dict()["reverse_runs"] == 1)
 
     # 9. Static 3D field map: field scale and translation parameters.
     fm_cfg = Config(enable_field_maps=True)

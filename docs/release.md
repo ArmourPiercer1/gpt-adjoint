@@ -28,6 +28,8 @@ PYTHONPATH=$PWD/python python3 tests/run_validation.py   # requires built gpt_ad
 # optional: test extra and heavy validation
 # pip install ".[test]"
 # PYTHONPATH=$PWD/python python3 tests/run_rf_validation.py
+# PYTHONPATH=$PWD/python python3 tests/run_reverse_validation.py
+# PYTHONPATH=$PWD/python python3 tests/run_reverse_tree_study.py --only baseline
 ```
 
 - [ ] `python3 -m pip wheel .` / `python3 -m pip install --no-deps .` work
@@ -44,6 +46,6 @@ PYTHONPATH=$PWD/python python3 tests/run_validation.py   # requires built gpt_ad
 
 ## Version
 
-Current package version: `0.3.0` (see `pyproject.toml`).  Bump the version in
+Current package version: `0.4.0` (see `pyproject.toml`).  Bump the version in
 `pyproject.toml` and `python/gpt_ad/__init__.py` together; add a changelog
 entry for public releases.

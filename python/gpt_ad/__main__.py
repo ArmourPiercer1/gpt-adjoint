@@ -9,6 +9,7 @@ from . import __version__
 from .api import (
     GptRunError, check_symplectic, gradient, run_forward,
 )
+from .reverse import gradient_reverse
 from .config import Config, ConfigError, load_config
 from .deck import DeckConversionError, convert_deck
 from .symplectic import check_from_arrays, check_gdf_time_slices
@@ -91,12 +92,16 @@ def main(argv=None) -> int:
     c = sub.add_parser("convert", help="convert a GPT deck to AD-enabled form")
     c.add_argument("deck")
     c.add_argument("out")
-    c.add_argument("--mode", choices=["forward", "adjoint"], default="forward")
+    c.add_argument("--mode", choices=["forward", "adjoint", "base", "reverse"],
+                   default="forward")
     c.add_argument("--T", type=float, default=None)
     c.add_argument("--traj", default="ad_traj.bin")
-    c.add_argument("--state", default="ad_state.bin")
+    c.add_argument("--state", default="ad_state.bin",
+                   help="canonical-transform output file for --mode base")
     c.add_argument("--seed", default="ad_seed.bin")
     c.add_argument("--grad", default="ad_grad.txt")
+    c.add_argument("--epsilon", type=float, default=None,
+                   help="small final-state perturbation for --mode reverse")
     _add_common(c, selectors=True)
 
     f = sub.add_parser("forward", help="run the forward base solve")
@@ -110,6 +115,18 @@ def main(argv=None) -> int:
     g.add_argument("--metric", required=True,
                    help="built-in metric, e.g. mean_x, rms_x, emittance_x")
     _add_common(g, selectors=True, tol=True)
+
+    rv = sub.add_parser(
+        "reverse", help="nonlinear small-perturbation time-reversal gradient")
+    rv.add_argument("deck")
+    rv.add_argument("workdir")
+    rv.add_argument("--metric", required=True,
+                    help="built-in metric, e.g. mean_x, rms_x, emittance_x")
+    rv.add_argument("--epsilon", type=float, default=1e-5,
+                    help="small terminal canonical perturbation scale")
+    rv.add_argument("--max-step", type=float, default=None,
+                    help="overwrite dtmax in the generated base/reverse decks")
+    _add_common(rv, selectors=True, tol=False)
 
     s = sub.add_parser("check", help="standalone canonical symplectic check")
     s.add_argument("deck")
@@ -146,7 +163,8 @@ def main(argv=None) -> int:
                 enable_space_charge=cfg.enable_space_charge,
                 enable_weak_space_charge=cfg.enable_weak_space_charge,
                 enable_field_maps=cfg.enable_field_maps,
-                enable_rf=cfg.enable_rf)
+                enable_rf=cfg.enable_rf,
+                reverse_eps=ns.epsilon)
             _json_dump({
                 "out": str(Path(ns.out).resolve()),
                 "mode": r.mode,
@@ -171,6 +189,15 @@ def main(argv=None) -> int:
                          selectors=ns.selectors,
                          symplectic_tol=cfg.symplectic_tol, config=cfg)
             _json_dump(r.as_dict())
+        elif ns.cmd == "reverse":
+            if cfg.enable_rf:
+                raise ValueError(
+                    "reverse perturbation supports static fields only; RF is not supported")
+            r = gradient_reverse(
+                ns.deck, ns.workdir, ns.metric,
+                selectors=ns.selectors, epsilon=ns.epsilon,
+                max_step=ns.max_step, config=cfg)
+            _json_dump(r.as_dict())
         elif ns.cmd == "check":
             _json_dump(check_symplectic(
                 ns.deck, ns.workdir, tol=cfg.symplectic_tol,
@@ -183,7 +210,8 @@ def main(argv=None) -> int:
                 enable_space_charge=cfg.enable_space_charge,
                 enable_weak_space_charge=cfg.enable_weak_space_charge,
                 enable_field_maps=cfg.enable_field_maps,
-                enable_rf=cfg.enable_rf)
+                enable_rf=cfg.enable_rf,
+                reverse_eps=ns.epsilon)
             _json_dump({
                 "deck": str(Path(ns.deck).resolve()),
                 "elements": r.elements,

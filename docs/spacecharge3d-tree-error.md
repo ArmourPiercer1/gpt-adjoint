@@ -5,7 +5,12 @@ adjoint** approximates the finite-difference gradient of GPT's
 `spacecharge3Dtree` model.  GPT's treecode has no derivative-capable interface
 (see [space-charge.md](space-charge.md#tree-mesh-solver-interface-findings));
 therefore the 3D pairwise adjoint is a **surrogate**, not the derivative of the
-Barnes-Hut force.  The target of the study is the practical question:
+Barnes-Hut force.  A separate nonlinear reverse-perturbation path
+(`gradient_reverse`; see [reverse-perturbation.md](reverse-perturbation.md))
+now supplies a tree-model gradient for external static field parameters
+without differentiating the tree, at the cost of a tuned small perturbation
+and time grid; this report remains the reference for the weak-3D surrogate
+comparison.  The target of the study is the practical question:
 
 > When does that surrogate gradient differ from the tree finite-difference
 > gradient by more than 1%?
