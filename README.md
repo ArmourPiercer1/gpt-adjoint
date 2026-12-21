@@ -1,6 +1,6 @@
 # GPT continuous-adjoint module
 
-This workspace implements the adjoint idea of Antonsen, Chernin & Petillo,
+This repository implements the adjoint idea of Antonsen, Chernin & Petillo,
 *Adjoint approach to beam optics sensitivity based on Hamiltonian particle
 dynamics*, Phys. Plasmas **26**, 013109 (2019),
 [DOI 10.1063/1.5079629](https://doi.org/10.1063/1.5079629), for GPT
@@ -42,8 +42,13 @@ plan.  [docs/configuration.md](docs/configuration.md),
 
 ## Quick start
 
+Install the Python package and build the AD-enabled GPT executable as
+described in [docs/installation.md](docs/installation.md).  The build is
+source-only and requires your own licensed GPT installation.
+
+From the repository root:
+
 ```bash
-cd /home/user/new-tech/gpt/AD
 export PYTHONPATH=$PWD/python
 
 # Standalone canonical symplecticity check
@@ -78,6 +83,9 @@ Output is JSON; a successful result contains the gradient dictionary,
 `param_names`, the symplectic report, `forward_runs: 1`, and
 `adjoint_runs: 1`.  A refused transport has `available: false`, a reason, and
 does not start the adjoint run.
+
+For an installed package, set `GPT_AD_EXE` to your built executable (or pass
+`--exe`).  The published Python wheel does not contain GPT or `gpt_ad.exe`.
 
 The Python API is:
 
@@ -196,38 +204,43 @@ unavailable.
 
 ### Free-space space charge
 
-`spacecharge3Dclassic` — free-space, non-relativistic pairwise
-softened-Coulomb space charge — is supported with the full N-body tangent and
-costate coupling, up to **64 particles**.  The forward gate holds the complete
-`(6N)×(6N)` canonical map.  This is enabled with `--space-charge` and is
-described in [docs/space-charge.md](docs/space-charge.md).
+| model | adjoint path | practical status |
+|---|---|---|
+| `spacecharge3Dclassic` | full coupled canonical adjoint, `(6N)×(6N)` gate | **supported**, `N <= 64`; electrostatics only |
+| `spacecharge3D` | weak ODE adjoint exact for its own relativistic pairwise model | **basically reliable within validated range**; `N <= 64`, non-canonical gate, validate strong complex decks |
+| `spacecharge3Dtree` | **no true tree adjoint**; weak 3D is only a surrogate | **dangerous as a tree surrogate**; use stock tree FD/local checks or another validated model |
+| `spacecharge3Dmesh` | none | intentionally unsupported; mesh FD was non-monotonic |
 
-`spacecharge3D` (relativistic pairwise) is available only as **weak support**
-(`--weak-space-charge`): its force depends on source velocity, so the
-canonical gate will normally reject the map.  The weak mode still integrates
-the exact ODE adjoint of the pairwise model, including source-position and
-source-momentum coupling; use `--no-symplectic` and treat the result as a
-reference gradient.  The energy-spread study in
-[docs/space-charge.md](docs/space-charge.md) compares its gradient against
-central differences.  `spacecharge3Dmesh` is intentionally out of scope for
-weak support: its gradient was numerically non-monotonic and no defensible
-differentiable PIC/Poisson interface is exposed.  `spacecharge3Dtree` also
-has no enabled adjoint: the installed GPT tree API exposes only
-force/potential evaluation, not tree nodes, interaction lists, or
-derivatives.  The expanded error study
-[docs/spacecharge3d-tree-error.md](docs/spacecharge3d-tree-error.md) measures
-when the weak 3D adjoint is a >1%-accurate tree surrogate: the reference
-short quadrupole crosses 1% at about 9.8% two-stream energy spread, while
-strong localized-fringe optics can cross at 3.76% spread.  The
-single-quad + strong-solenoid current scan is non-monotonic and
-finite-`N`/FD-step sensitive, with no stable scalar threshold.  A precision
-retest with explicit GPT `dtmax` (note `tmax` is a stop time) showed that
-maximum-step reduction does not remove that complex-solenoid behaviour, while
-the reference 9.8% threshold and fringe-FODO checks are stable; the weak
-adjoint itself needs explicit `dtmax` and validation in strong complex
-decks.  Long transport, high charge density, and large `N` alone stayed below
-1% in the tested low-spread single-quad cases.  The 2D models, CSR, and BEM
-remain unsupported.
+`spacecharge3Dclassic` — free-space, non-relativistic pairwise
+softened-Coulomb space charge — is enabled with `--space-charge`.  The forward
+gate holds the complete `(6N)×(6N)` canonical map; implementation and limits
+are in [docs/space-charge.md](docs/space-charge.md).
+
+`spacecharge3D` (relativistic pairwise) is enabled with
+`--weak-space-charge`.  Its force depends on source velocity, so the
+canonical gate normally rejects the map; use `--no-symplectic` and treat the
+result as a reference gradient.  The weak path integrates the exact ODE
+adjoint of the **pairwise model itself**, including source-position and
+source-momentum coupling; it is therefore not a surrogate for
+`spacecharge3D`.  In the tested ordinary/low-spread cases it agrees with
+central differences at about `1e-5` relative.  It becomes a surrogate only
+when used to approximate `spacecharge3Dtree`.  Strong complex decks still
+need explicit `dtmax`/accuracy and a local validation; the weak adjoint is
+capped at `N=64`.
+
+`spacecharge3Dtree` has no enabled adjoint: the installed GPT tree API exposes
+only force/potential evaluation, not tree nodes, interaction lists, or
+derivatives.  The weak 3D adjoint used as a tree surrogate can exceed 1% for
+the reference short quadrupole above about 9.8% two-stream energy spread,
+already exceeds 1% at 3.76% spread for localized strong-fringe optics, and
+the single-quad + strong-solenoid current scan is non-monotonic and
+finite-`N`/FD-step sensitive with no stable current threshold.  Explicit
+`dtmax` and higher accuracy converge the base integration but do not remove
+that behavior.  See
+[docs/spacecharge3d-tree-error.md](docs/spacecharge3d-tree-error.md) for the
+measured error boundaries and the `dtmax` retest.
+
+`spacecharge3Dmesh` and the 2D models, CSR, and BEM remain unsupported.
 
 ### Static field maps
 
@@ -369,16 +382,20 @@ central differences.
 
 ## Build
 
-The executable is already built here at
-[gpt-ad/build/bin/gpt_ad.exe](gpt-ad/build/bin/gpt_ad.exe), but the private
-build tree is intentionally not committed (it contains GPT's proprietary
-libraries and binaries).  Recreate it from a licensed GPT installation:
+The private build tree is intentionally not committed: it contains GPT's
+proprietary libraries and binaries and is **not** redistributed with this
+project.  Recreate it from your licensed GPT installation:
 
 ```bash
 python3 gpt-ad/bootstrap_build.py \
-    --gpt-root "/mnt/c/Program Files/General Particle Tracer"
+    --gpt-root "/path/to/General Particle Tracer"
 bash gpt-ad/build.sh
 ```
+
+On Windows, use the Windows GPT installation path (for example
+`C:\Program Files\General Particle Tracer`) and run the two batch files
+described below.  The full installation/configuration flow is in
+[docs/installation.md](docs/installation.md).
 
 `bootstrap_build.py` copies `bin`, `kernel`, and `intel` from GPT 3.55 into
 `gpt-ad/build`, installs the tracked custom build scripts from
@@ -449,6 +466,11 @@ thread scaling, and memory tables are in
 
 ```
 README.md                         this file
+LICENSE / NOTICE                  Apache-2.0 for original code; GPT is not included
+CHANGELOG.md                      release notes
+docs/installation.md              install, build, and verify the module
+docs/licensing.md                 licensing and open-source release boundary
+docs/release.md                   source-release checklist
 docs/status.md                    current state, limits, and roadmap
 docs/configuration.md             TOML/env/CLI switches and selectors
 docs/space-charge.md              N-body free-space space-charge method
@@ -483,8 +505,9 @@ tests/run_spacecharge3d_tree_error.py     tree-surrogate model-gap scans
 tests/benchmark.py                wall-time benchmark
 ```
 
-The two skills are registered in `~/.dsh/skills/gpt-ad` and
-`~/.dsh/skills/gpt-symplectic` (symlinks into this workspace).
+For local development the two skills can be registered in
+`~/.dsh/skills/gpt-ad` and `~/.dsh/skills/gpt-symplectic` (symlinks into this
+checkout).
 
 ## Target paper and literature
 
@@ -513,3 +536,14 @@ The two skills are registered in `~/.dsh/skills/gpt-ad` and
 * Do not run space-charge or field-map AD features with an old GPT executable:
   rebuild `gpt_ad.exe` with the current source and element list.  The element
   list and build scripts are versioned in this repository.
+
+## License and GPT dependency
+
+Original code and documentation in this repository are licensed under the
+Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).  General
+Particle Tracer is a separate commercial product of Pulsar Physics.  No GPT
+binaries, libraries, proprietary headers, manuals, or prebuilt AD executable
+are distributed here; users must obtain their own licensed GPT installation.
+The release boundary and the custom-element-source question are documented in
+[docs/licensing.md](docs/licensing.md) and the checklist in
+[docs/release.md](docs/release.md).

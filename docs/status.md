@@ -103,8 +103,12 @@ stock-FD portion is reproducible with
   `spacecharge3Dtree` has no implemented adjoint: the installed GPT tree API
   only evaluates the field/potential and does not expose nodes, multipoles,
   interaction lists, or derivatives.  A true tree adjoint would need a
-  derivative-capable Barnes-Hut implementation; the 3D pairwise adjoint on a
-  3D trajectory is only a surrogate.  The measured surrogate/model error is
+  derivative-capable Barnes-Hut implementation.  The weak 3D adjoint is exact
+  for `spacecharge3D` itself (subject to numerical convergence) and is only a
+  **surrogate** when applied to the different `spacecharge3Dtree` model.
+  Accordingly, `spacecharge3D` is basically reliable in validated ordinary
+  decks, while `spacecharge3Dtree` is not safe to treat this way.  The
+  measured surrogate/model error is
   reported in [spacecharge3d-tree-error.md](spacecharge3d-tree-error.md):
   it exceeds 1% for the reference short quad above about 9.8% two-stream
   `sigma_G/mean_G`, and can exceed 1% at 3.76% spread for localized

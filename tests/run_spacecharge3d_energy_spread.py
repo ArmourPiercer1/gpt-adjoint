@@ -26,6 +26,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -40,7 +41,7 @@ from gpt_ad.io import read_state_jacobian  # noqa: E402
 from gpt_ad.runner import run_gpt_ad  # noqa: E402
 
 
-DEFAULT_STOCK = Path("/mnt/c/Program Files/General Particle Tracer/bin/gpt.exe")
+DEFAULT_STOCK = Path(os.environ.get("GPT_STOCK", "gpt.exe"))
 STOCK = DEFAULT_STOCK
 DP_VALUES = [0.0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.4]
 NPART = 64

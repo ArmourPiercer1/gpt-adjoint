@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import __version__
 from .api import (
     GptRunError, check_symplectic, gradient, run_forward,
 )
@@ -81,6 +82,8 @@ def _config_from_cli(ns) -> Config:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="gpt-ad")
+    p.add_argument("--version", action="version",
+                   version=f"%(prog)s {__version__}")
     p.add_argument("--config", default=None,
                    help="TOML configuration file (default: gpt-ad.toml in cwd)")
     sub = p.add_subparsers(dest="cmd", required=True)

@@ -35,8 +35,10 @@ custom-elements-probe/manual-text/
 # Downloaded literature cache (the review itself is committed)
 lit-review/cache/
 
-# Local Python package caches
+# Local Python package caches / build products
 .uv-cache/
+/build/
+/dist/
 
 # Copyrighted paper full text (cite the DOI/arXiv instead)
 paper.fulltext.txt

@@ -15,6 +15,19 @@ This document covers:
 It does **not** include CSR, BEM, image charges, or a validated Hamiltonian
 canonical treatment of the relativistic pairwise self-field.
 
+## Reliability summary
+
+| model | adjoint | reliability and scope |
+|---|---|---|
+| `spacecharge3Dclassic` | full coupled canonical adjoint; `(6N)×(6N)` gate | supported up to `N=64`; electrostatic model; validated against FD |
+| `spacecharge3D` | weak ODE adjoint, exact for the relativistic pairwise model | **basically reliable within the validated range** (`~1e-5` vs FD in ordinary/low-spread decks); `N<=64`; gate normally fails by construction; strong complex/finite-spread decks need explicit `dtmax`, higher accuracy, and local validation |
+| `spacecharge3Dtree` | **none** | weak 3D is only a surrogate; measured model gap can exceed 1% and has no stable strong-solenoid current threshold; **do not treat it as a tree adjoint** |
+| `spacecharge3Dmesh` | none | intentionally unsupported; finite-difference mesh gradient was non-monotonic |
+
+Thus the weak 3D adjoint is not a surrogate for `spacecharge3D` itself: it
+differentiates that pairwise model directly.  It becomes a surrogate only
+when used to approximate the distinct `spacecharge3Dtree` model.
+
 ## What was added
 
 * `spacecharge3Dclassic` is renamed to `adspacecharge3Dclassic` by the deck
@@ -126,6 +139,15 @@ Validation on the 2-particle example:
   `3.6755080490e-7` from a central difference, a relative difference of
   about `1.5e-5`.
 
+This agreement is for the tested ordinary/low-spread decks.  In strong
+finite-spread complex fields the weak adjoint has its own numerical
+convergence requirements: with no explicit `dtmax`, `I=10000`, `dp=0` showed
+about 10% error, reduced to the `1e-6` level by `dtmax=1e-12`; at `dp=0.1`,
+`I=4000/10000` still changed by more than 10% between accuracy settings 12/14/16
+even with `dtmax=1e-12`.  GPT `tmax` is a stop time; the maximum step is
+`dtmax`.  These strong-complex limitations are quantified in
+[spacecharge3d-tree-error.md](spacecharge3d-tree-error.md).
+
 `spacecharge3Dmesh` and `spacecharge3Dtree` are different: their forces come
 from a Poisson solver or a Barnes-Hut tree, and differentiating those
 solvers (including adaptive meshing/grouping) is not implemented.  They are
@@ -201,7 +223,8 @@ for those two models.
 
 Inspection of the installed GPT 3.55 element sources shows the following.
 
-**`spacecharge3Dtree`** ([`sc3dtree.c`](</mnt/c/Program Files/General Particle Tracer/elems/sources/SC/sc3dtree.c#L82-L173>)):
+**`spacecharge3Dtree`** (installed GPT source
+`elems/sources/SC/sc3dtree.c`):
 
 * Each force call recomputes the weighted rest-frame parameters `Go`, `GBo`
   and the unweighted average position `avgr`, transforms the source positions

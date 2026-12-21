@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -39,8 +40,7 @@ sys.path.insert(0, str(ROOT / "python"))
 
 from gpt_ad.runner import run_gpt_ad  # noqa: E402
 
-DEFAULT_STOCK = Path(
-    "/mnt/c/Program Files/General Particle Tracer/bin/gpt.exe")
+DEFAULT_STOCK = Path(os.environ.get("GPT_STOCK", "gpt.exe"))
 P0 = math.sqrt(1.1 * 1.1 - 1.0)
 
 

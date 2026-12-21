@@ -5,7 +5,7 @@ description: Use when checking or diagnosing whether a GPT particle transport is
 
 # gpt-symplectic — standalone canonical symplectic checker
 
-The checker is part of `/home/user/new-tech/gpt/AD`.  For uncoupled particles it
+The checker is part of the GPT-AD repository.  For uncoupled particles it
 computes the canonical 6D transport Jacobian
 `M = d(x,y,z,Px,Py,Pz)_final / d(x,y,z,Px,Py,Pz)_initial`
 and reports
@@ -40,7 +40,7 @@ stage time in forward tangents and at the stored base time in the adjoint.
 ## Check an AD-supported deck (tangent method, recommended)
 
 ```bash
-cd /home/user/new-tech/gpt/AD
+cd <path-to-gpt-adjoint>
 export PYTHONPATH=$PWD/python
 python3 -m gpt_ad check examples/quadrupole.in work_check --tol 1e-5
 ```
@@ -131,10 +131,12 @@ The adjoint workflow calls the same checker and returns
   canonical-momentum conversion.  The gate is expected to reject it.  Use
   `--no-symplectic` only if you explicitly want the uncertified ODE adjoint,
   and treat the result as a reference gradient.
-- A weak 3D adjoint is sometimes proposed as a surrogate for
-  `spacecharge3Dtree`; no true tree adjoint is implemented.  The measured
-  >1% error boundaries for that surrogate (`metric=rms_x`, derivative wrt the
-  first quadrupole `G`, low-energy two-stream beam) are in
+- The weak 3D adjoint is exact for `spacecharge3D` itself (validated to about
+  `1e-5` relative in the tested ordinary/low-spread decks), but it is only a
+  **surrogate** for the distinct `spacecharge3Dtree` model; no true tree
+  adjoint is implemented.  The measured >1% error boundaries for that
+  surrogate (`metric=rms_x`, derivative wrt the first quadrupole `G`,
+  low-energy two-stream beam) are in
   [docs/spacecharge3d-tree-error.md](../../docs/spacecharge3d-tree-error.md):
   the reference short `b1=0.5`, `G=5`, `T=1 ns` quad crosses 1% at
   `sigma_G/mean_G ~= 9.8%`, while localized strong-fringe optics can cross

@@ -1,15 +1,15 @@
 ---
 name: gpt-ad
-description: Use when the user wants gradients/sensitivities of a GPT (General Particle Tracer) simulation with respect to many field-element input-function parameters and explicitly wants the low-solve-cost adjoint method (one forward + one adjoint solve), or wants to run, document, or extend the custom GPT AD element in /home/user/new-tech/gpt/AD. Not a finite-difference/GDFsolve wrapper; the output is a continuous-adjoint gradient of a scalar metric w.r.t. all selected parameters.
+description: Use when the user wants gradients/sensitivities of a GPT (General Particle Tracer) simulation with respect to many field-element input-function parameters and explicitly wants the low-solve-cost adjoint method (one forward + one adjoint solve), or wants to run, document, or extend the custom GPT AD module in the GPT-AD repository. Not a finite-difference/GDFsolve wrapper; the output is a continuous-adjoint gradient of a scalar metric w.r.t. all selected parameters.
 ---
 
 # gpt-ad — continuous-adjoint gradients in GPT
 
-This skill drives the project at `/home/user/new-tech/gpt/AD`.  The method is a
-continuous adjoint of the GPT particle equations: **one forward solve + one
-backward/adjoint solve** gives `dM/dtheta` for all selected field-element
-parameters at once.  The number of parameters does not multiply the number of
-GPT solves.
+This skill drives GPT-AD in the repository that contains this skill.  The
+method is a continuous adjoint of the GPT particle equations: **one forward
+solve + one backward/adjoint solve** gives `dM/dtheta` for all selected
+field-element parameters at once.  The number of parameters does not multiply
+the number of GPT solves.
 
 The analysis layer is the caller's responsibility: the caller supplies a
 scalar metric `M` and its terminal derivative `dM/dz_i(T)` for every final
@@ -21,20 +21,22 @@ can be used through a callable.
 
 1. Confirm the custom executable exists:
    ```bash
-   ls /home/user/new-tech/gpt/AD/gpt-ad/build/bin/gpt_ad.exe
+   ls gpt-ad/build/bin/gpt_ad.exe
    ```
    If missing, recreate the private build tree from a licensed GPT
    installation:
    ```bash
    python3 gpt-ad/bootstrap_build.py \
-       --gpt-root "/mnt/c/Program Files/General Particle Tracer"
+       --gpt-root "/path/to/General Particle Tracer"
    bash gpt-ad/build.sh
    ```
    The build uses a private copy under `gpt-ad/build`; the installed GPT is
-   not modified.  Proprietary GPT libraries are not committed.
+   not modified.  Proprietary GPT libraries are not committed.  This is a
+   source-only release: never publish `gpt-ad/build/` or a rebuilt `gpt_ad.exe`;
+   see [docs/licensing.md](../../docs/licensing.md).
 2. Run from the project root and put the package on `PYTHONPATH`:
    ```bash
-   cd /home/user/new-tech/gpt/AD
+   cd <path-to-gpt-adjoint>
    export PYTHONPATH=$PWD/python
    ```
 3. Use a **standard GPT deck** (with `quadrupole`, `solenoid`, `erect`, ...).
@@ -84,6 +86,13 @@ BHtree API exposes only force/potential values), so no true tree adjoint is
 implemented.  `spacecharge3Dmesh` is intentionally out of scope for weak
 support; its energy-spread study is retained only as a negative result in
 [docs/space-charge.md](../../docs/space-charge.md).
+
+Do not confuse the models: the weak 3D adjoint is the **exact ODE adjoint of
+`spacecharge3D` itself**.  In ordinary/low-spread validated decks it matches
+central differences around `1e-5` relative and is basically reliable subject
+to its documented numerical limits (`N<=64`, strong complex convergence).
+It is a **surrogate only when used for `spacecharge3Dtree`**, which is the
+dangerous use described below.
 
 ### `spacecharge3Dtree` surrogate error boundaries (measured)
 

@@ -1,0 +1,18 @@
+GPT-AD
+Copyright 2026 GPT-AD contributors
+
+This repository contains original code and documentation for a continuous-adjoint
+extension to General Particle Tracer (GPT). Except where otherwise noted, the
+original source code and documentation in this repository are licensed under
+the Apache License, Version 2.0 (see LICENSE).
+
+General Particle Tracer (GPT) is a separate commercial product of Pulsar Physics.
+No GPT binaries, kernel libraries, proprietary headers, installed element
+sources, manuals, license keys, or pre-built `gpt_ad.exe` executables are
+included in the Apache-licensed source distribution. Users must obtain and
+install their own licensed GPT release, then build the custom element locally
+following docs/installation.md. GPT-AD is not affiliated with or endorsed by
+Pulsar Physics.
+
+Optional Python dependencies (for example NumPy and EasyGDF) remain under their
+own licenses and are not bundled in this repository.

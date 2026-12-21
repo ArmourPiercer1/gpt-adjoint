@@ -8,8 +8,11 @@ does not modify the installation.
 
 Example (WSL):
     python3 gpt-ad/bootstrap_build.py \
-        --gpt-root "/mnt/c/Program Files/General Particle Tracer"
+        --gpt-root "/path/to/General Particle Tracer"
     bash gpt-ad/build.sh
+
+On WSL, the standard Windows installation path is auto-detected when
+``--gpt-root`` and ``GPT_ROOT`` are omitted.
 """
 from __future__ import annotations
 

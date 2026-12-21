@@ -1,5 +1,7 @@
 """GPT-based continuous-adjoint differentiation and symplecticity checks."""
 
+__version__ = "0.3.0"
+
 from .api import (
     AdjointResult, ForwardResult, GptRunError, check_symplectic, gradient,
     run_forward,
@@ -19,6 +21,7 @@ from .symplectic import (
 )
 
 __all__ = [
+    "__version__",
     "AdjointResult", "ForwardResult", "GptRunError", "check_symplectic",
     "gradient", "run_forward", "Config", "ConfigError", "load_config",
     "ConvertedDeck", "DeckConversionError", "SUPPORTED", "FIELD_MAPS",

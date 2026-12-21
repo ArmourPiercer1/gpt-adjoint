@@ -1,0 +1,3 @@
+# Keep the exploratory GPT SDK/source probe out of public source archives.
+custom-elements-probe/ export-ignore
+custom-elements-probe/** export-ignore
