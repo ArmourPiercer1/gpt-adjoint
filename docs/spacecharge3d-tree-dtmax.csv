@@ -1,0 +1,48 @@
+study,I,dp,N,n,dtmax,accuracy,h,g_tree,g_3d,g_ad,err_model_vs_tree,err_ad_vs_3d,note
+solenoid_stock_dtmax,4000,0.1,64,0.02,,12,0.005,-3.445415958178849e-07,3.5407683717924516e-06,,11.27675152948442,,stock FD; fixed h; base built from same deck
+solenoid_stock_dtmax,4000,0.1,64,0.02,1e-12,12,0.005,-3.444878993175138e-07,3.540964605722402e-06,,11.278923041237807,,stock FD; fixed h; base built from same deck
+solenoid_stock_dtmax,4000,0.1,64,0.02,1e-13,12,0.005,-3.444863537874863e-07,3.5409671371997966e-06,,11.278976505943744,,stock FD; fixed h; base built from same deck
+solenoid_stock_dtmax,10000,0.1,64,0.02,,12,0.005,-9.727719648544705e-07,-5.959261905979104e-06,,5.126062552461231,,stock FD; fixed h; base built from same deck
+solenoid_stock_dtmax,10000,0.1,64,0.02,1e-12,12,0.005,-9.727721090716554e-07,-5.9594312699648306e-06,,5.126235748732649,,stock FD; fixed h; base built from same deck
+solenoid_stock_dtmax,10000,0.1,64,0.02,1e-13,12,0.005,-9.727763890381665e-07,-5.962736075768576e-06,,5.129606087236797,,stock FD; fixed h; base built from same deck
+solenoid_stock_dtmax,10000,0.0,64,0.02,,12,0.005,7.918206219567601e-07,7.918212896694443e-07,,8.432625593138929e-07,,stock FD; fixed h; base built from same deck
+solenoid_stock_dtmax,10000,0.0,64,0.02,1e-12,12,0.005,7.918207083539513e-07,7.918213292772131e-07,,7.841715368869182e-07,,stock FD; fixed h; base built from same deck
+solenoid_stock_dtmax,10000,0.0,64,0.02,1e-13,12,0.005,7.918204852561456e-07,7.918212529703866e-07,,9.695559224212523e-07,,stock FD; fixed h; base built from same deck
+solenoid_stock_dtmax_acc14,4000,0.1,64,0.02,1e-12,14,0.005,-3.4457642216806264e-07,3.540920795345391e-06,,11.27615520837451,,stock FD; fixed h; dtmax=1e-12
+solenoid_stock_dtmax_acc14,10000,0.1,64,0.02,1e-12,14,0.005,-9.726299208951054e-07,-5.776746739344547e-06,,4.9393060147977375,,stock FD; fixed h; dtmax=1e-12
+solenoid_stock_dtmax_acc14,10000,0.0,64,0.02,1e-12,14,0.005,7.918205889055345e-07,7.918211988314287e-07,,7.702829438730216e-07,,stock FD; fixed h; dtmax=1e-12
+solenoid_stock_fd_step,3500,0.1,64,0.02,1e-12,14,0.00015625,7.301309951871383e-07,7.048098740812352e-07,,0.034680244055949314,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,3500,0.1,64,0.02,1e-12,14,0.0003125,7.301304622692444e-07,7.048091538159164e-07,,0.03468052596330445,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,3500,0.1,64,0.02,1e-12,14,0.000625,7.301279907246825e-07,7.048059706959162e-07,,0.03468161794979696,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,3500,0.1,64,0.02,1e-12,14,0.00125,7.301181401936471e-07,7.047927258145147e-07,,0.03468673490623785,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,3500,0.1,64,0.02,1e-12,14,0.0025,7.300786538415657e-07,7.047400483191737e-07,,0.03470667905309117,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,4000,0.1,64,0.02,1e-12,14,0.00015625,-2.9197547741100643e-07,3.5245270501129463e-06,,13.071311883331761,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,4000,0.1,64,0.02,1e-12,14,0.0003125,-2.9213424669236564e-07,3.5245682985195464e-06,,13.064892556849461,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,4000,0.1,64,0.02,1e-12,14,0.000625,-2.927444326311429e-07,3.524766748476914e-06,,13.040422824771905,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,4000,0.1,64,0.02,1e-12,14,0.00125,-2.9519302729543785e-07,3.525544076601471e-06,,12.943182089707705,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,4000,0.1,64,0.02,1e-12,14,0.0025,-3.050068341985899e-07,3.5286526847904483e-06,,12.569093833789125,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,10000,0.1,64,0.02,1e-12,14,0.00015625,-9.702795426759937e-07,1.004340303287156e-05,,11.35104069614025,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,10000,0.1,64,0.02,1e-12,14,0.0003125,-9.702734745780381e-07,9.418077402656953e-06,,10.706621534462515,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,10000,0.1,64,0.02,1e-12,14,0.000625,-9.702853543885957e-07,7.055580548729159e-06,,8.2716552061894,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,10000,0.1,64,0.02,1e-12,14,0.00125,-9.704013481293583e-07,4.370651140675084e-07,,1.450396235444271,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,10000,0.1,64,0.02,1e-12,14,0.0025,-9.70827540040575e-07,-1.9085283917755067e-05,,18.658778856806443,,dtmax=1e-12; accuracy14; N=64
+solenoid_stock_fd_step,2500,0.1,64,0.02,1e-12,14,0.00125,1.2347064600267175e-06,1.2271838339381102e-06,,0.006092643338437335,,dtmax=1e-12; accuracy14; N=64 threshold-region check
+solenoid_stock_fd_step,2500,0.1,64,0.02,1e-12,14,0.005,1.2347066134162527e-06,1.2271839878427261e-06,,0.006092642164370192,,dtmax=1e-12; accuracy14; N=64 threshold-region check
+solenoid_stock_fd_step,3000,0.1,64,0.02,1e-12,14,0.0003125,7.996554610549566e-07,7.96671835134031e-07,,0.0037311393046567604,,dtmax=1e-12; accuracy14; N=64 threshold-region check
+solenoid_stock_fd_step,3000,0.1,64,0.02,1e-12,14,0.00125,7.996553794670491e-07,7.966716620357332e-07,,0.0037312541226252366,,dtmax=1e-12; accuracy14; N=64 threshold-region check
+solenoid_stock_fd_step,3000,0.1,64,0.02,1e-12,14,0.005,7.996540734903058e-07,7.966702235472074e-07,,0.003731425927807135,,dtmax=1e-12; accuracy14; N=64 threshold-region check
+solenoid_stock_fd_step,5000,0.1,64,0.02,1e-12,14,0.0003125,1.666073508733816e-06,1.945153736338163e-06,,0.16750775169364682,,dtmax=1e-12; accuracy14; N=64 threshold-region check
+solenoid_stock_fd_step,5000,0.1,64,0.02,1e-12,14,0.00125,1.6660789568768378e-06,1.94520286788999e-06,,0.16753342322766407,,dtmax=1e-12; accuracy14; N=64 threshold-region check
+solenoid_stock_fd_step,5000,0.1,64,0.02,1e-12,14,0.005,1.666193858292382e-06,1.945983622910291e-06,,0.1679214955843461,,dtmax=1e-12; accuracy14; N=64 threshold-region check
+N128_highprec_check,3500,0.1,128,0.01,1e-13,14,0.000625,5.756584700068734e-06,6.940949672566102e-06,,0.2057409096201132,,fixed total charge; tighter dtmax check
+N128_highprec_check,10000,0.1,128,0.01,1e-13,14,0.000625,7.335724641895449e-07,7.379961498355826e-07,,0.0060303321920964085,,fixed total charge; tighter dtmax check
+weak_3d_adjoint,10000,0.0,64,0.02,,12,,,7.918212896694443e-07,7.12118017340282e-07,,0.10065815780532422,I=10000 dp=0; no dtmax; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy
+weak_3d_adjoint,10000,0.0,64,0.02,1e-12,12,,,7.918213292772131e-07,7.918227041303583e-07,,1.736317391836017e-06,I=10000 dp=0; dtmax=1e-12; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy
+weak_3d_adjoint,10000,0.0,64,0.02,1e-12,14,,,7.918213292772131e-07,7.918228246777605e-07,,1.8885580523116377e-06,I=10000 dp=0; dtmax=1e-12; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy
+weak_3d_adjoint,3500,0.1,64,0.02,1e-12,12,,,,7.057509259194188e-07,,,I=3500 dp=0.1; dtmax=1e-12; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy
+weak_3d_adjoint,4000,0.1,64,0.02,1e-12,12,,,,3.849102014150387e-06,,,I=4000 dp=0.1; dtmax=1e-12; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy
+weak_3d_adjoint,5000,0.1,64,0.02,1e-12,12,,,,1.966267171619742e-06,,,I=5000 dp=0.1; dtmax=1e-12; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy
+weak_3d_adjoint,10000,0.1,64,0.02,1e-12,12,,,,-1.579543360971429e-05,,,I=10000 dp=0.1; dtmax=1e-12; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy
+weak_3d_adjoint,4000,0.1,64,0.02,1e-12,14,,,,3.384250292988865e-06,,,I=4000 dp=0.1; dtmax=1e-12; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy
+weak_3d_adjoint,10000,0.1,64,0.02,1e-12,14,,,,-9.903376706304374e-05,,,I=10000 dp=0.1; dtmax=1e-12; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy
+weak_3d_adjoint,4000,0.1,64,0.02,1e-12,16,,,,3.7983606179411062e-06,,,I=4000 dp=0.1; dtmax=1e-12; g_3d is stock FD reference where shown; strong complex dp=0.1 is not converged with accuracy

@@ -248,16 +248,23 @@ empirical boundaries for the weak 3D adjoint used as a tree surrogate
   the built-in `Gmax=2` warning is far too loose);
 * a localized quadrupole (`b1=500`, `G=0.05`) can cross 1% already at 3.76%
   energy spread, so the energy-spread threshold is optics-dependent;
-* a single quadrupole plus a strong solenoid (`I~3500` at 3.76% spread) gives
-  >1% and becomes strongly non-monotonic with sign changes; near-zero
-  gradients make the relative error blow up;
+* a single quadrupole plus a strong solenoid gives >1% in several current
+  bands, but the scan is strongly non-monotonic, finite-`N` sensitive, and
+  finite-difference-step sensitive; there is **no stable scalar current
+  threshold**.  Explicit `dtmax` and higher accuracy converge the base
+  trajectories but do not remove the behaviour; local FD/N checks are needed;
 * charge density up to `n=10` (500x baseline), long transport up to 16 ns
   (single quad) or 8 localized FODO cells, and `N` up to 512 at fixed total
   charge did **not** exceed 1% at 3.76% spread in those tests, while
   10.7% spread exceeds 1% for all `N=64..512`;
 * in strongly focused complex decks the weak 3D adjoint itself can have >1%
-  numerical error at `accuracy(12,12)` (about 10% in the tested solenoid
-  case); use `accuracy(14,14)` or higher and validate locally.
+  numerical error related to the maximum timestep: at `I=10000`, `dp=0`,
+  `accuracy(12,12)` without `dtmax` gave 10.1%, while `dtmax=1e-12` reduced it
+  to about `2e-6` relative (at accuracy 12/14).  At `dp=0.1`, `I=4000/10000`
+  the adjoint still changed by >10% between accuracy 12/14/16 with
+  `dtmax=1e-12`: those cases are not converged at tested settings.  GPT
+  `tmax` is a maximum simulation time; the maximum timestep keyword is
+  `dtmax`.
 
 All multi-quadrupole results use non-overlapping elements.  For a GPT
 quadrupole with fringe parameter `b1`, the local support extends to

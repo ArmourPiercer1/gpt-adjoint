@@ -218,9 +218,16 @@ derivatives.  The expanded error study
 [docs/spacecharge3d-tree-error.md](docs/spacecharge3d-tree-error.md) measures
 when the weak 3D adjoint is a >1%-accurate tree surrogate: the reference
 short quadrupole crosses 1% at about 9.8% two-stream energy spread, while
-strong localized/solenoid optics can cross at 3.76% spread; long transport,
-high charge density, and large `N` alone stayed below 1% in the tested
-low-spread cases.  The 2D models, CSR, and BEM remain unsupported.
+strong localized-fringe optics can cross at 3.76% spread.  The
+single-quad + strong-solenoid current scan is non-monotonic and
+finite-`N`/FD-step sensitive, with no stable scalar threshold.  A precision
+retest with explicit GPT `dtmax` (note `tmax` is a stop time) showed that
+maximum-step reduction does not remove that complex-solenoid behaviour, while
+the reference 9.8% threshold and fringe-FODO checks are stable; the weak
+adjoint itself needs explicit `dtmax` and validation in strong complex
+decks.  Long transport, high charge density, and large `N` alone stayed below
+1% in the tested low-spread single-quad cases.  The 2D models, CSR, and BEM
+remain unsupported.
 
 ### Static field maps
 
@@ -450,7 +457,9 @@ docs/spacecharge3d-tree-spread.svg   tree error vs energy spread
 docs/spacecharge3d-tree-complex.svg  tree error vs solenoid current
 docs/spacecharge3d-tree-regimes.svg  representative tree error regimes
 docs/spacecharge3d-tree-spread.csv   energy-spread study values
-docs/spacecharge3d-tree-complex.csv  complex-transport study values
+docs/spacecharge3d-tree-complex.csv  complex-transport N=128/256/512 retest
+docs/spacecharge3d-tree-dtmax.csv    dtmax/accuracy/FD-step precision retest
+docs/spacecharge3d-tree-fringe-precision.csv  fringe-field precision retest
 docs/spacecharge3d-tree-regimes.csv  long/density/N study values
 docs/spacecharge3d-tree-adjoint-accuracy.csv  weak-adjoint numerical convergence
 docs/spacecharge3d-energy-spread.svg  energy-spread comparison curve

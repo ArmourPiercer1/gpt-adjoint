@@ -137,13 +137,17 @@ The adjoint workflow calls the same checker and returns
   first quadrupole `G`, low-energy two-stream beam) are in
   [docs/spacecharge3d-tree-error.md](../../docs/spacecharge3d-tree-error.md):
   the reference short `b1=0.5`, `G=5`, `T=1 ns` quad crosses 1% at
-  `sigma_G/mean_G ~= 9.8%`, while localized strong-fringe or solenoid
-  complex optics can cross at 3.76% spread.  Long transport, high charge
-  density, and large `N` alone stayed below 1% at 3.76% spread in the tested
-  valid geometries; 10.7% spread exceeded 1% for `N=64..512`.  In strong
-  focusing complex decks the weak adjoint itself needs `accuracy(14,14)` or
-  higher (at `accuracy(12,12)` a tested solenoid case had 10% numerical error).
-  A passing/disabled gate says nothing about these model errors.
+  `sigma_G/mean_G ~= 9.8%`, while localized strong-fringe optics can cross
+  at 3.76% spread.  The single-quad + strong-solenoid current scan is
+  non-monotonic and finite-`N`/FD-step sensitive, with no stable current
+  threshold.  GPT `tmax` is a stop time, not a maximum step: use an explicit
+  `dtmax = 1e-12;` (or smaller) and higher `accuracy` for strong-focusing
+  decks.  With no `dtmax`, a strong-solenoid weak-adjoint case had 10%
+  numerical error; `dtmax=1e-12` fixed that `dp=0` case, but `dp=0.1` at
+  `I=4000/10000` still changed by >10% between accuracy 12/14/16.  The
+  reference 9.8% threshold and localized-FODO checks were stable under
+  explicit `dtmax`.  A passing/disabled gate says nothing about these model
+  errors.
 - The coupled N-body gate and the current canonical form assume a common
   particle mass (future work for mixed-species beams).
 - The GDF ensemble-fit check assumes a linear map over the sampled beam.

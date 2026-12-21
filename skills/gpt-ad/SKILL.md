@@ -104,29 +104,41 @@ they are not universal.  The measured >1% boundaries are:
   `T=0.8 ns`) is already 1.18% at 3.76% spread.  Do not treat a small energy
   spread as a guarantee of <1% without checking the actual optics.
 * **Complex transport** (one local quad + global solenoid, `T=2.5 ns`):
-  at 3.76% spread the error is 0.37% at `I=3000`, 3.48% at `I=3500`, and
-  strongly non-monotonic above that (`I=4000` is a near-zero/sign-flip point;
-  `I=5000` is 16.8%, `I=10000` 513%).  Above roughly `I=3500` in this setup
-  the surrogate is >1%; near-zero gradients make relative error unstable.
-  At zero initial spread up to `I=30000` the model gap stayed below 0.12%;
-  `I>=35000` was finite-difference step-sensitive.
+  the current scan is **non-monotonic and N/FD-step-sensitive**, so there is
+  **no stable scalar current threshold**.  The earlier `N=64` coarse scan
+  (`I=3500` 3.48%, `I=5000` 16.8%, `I=10000` 513%) was partly finite-N/FD
+  noise.  Fixed-total-charge retests (`dtmax=1e-12`, accuracy 14) still show
+  >1% bands but they move with `N`: at `I=3000`, `N=128` is 0.70% while
+  `N=256/512` are 28%/172%; at `I=10000`, `N=128/256/512` are 0.60%/21%/921%.
+  Local FD/N checks are required; do not use an `I` cutoff, and near-zero
+  gradients make relative error unstable.  A zero-spread `N=64` scan stayed
+  below 0.12% to `I=30000`; `I>=35000` was FD-step-sensitive and is not a
+  boundary.
 * **High charge density** (single quad, up to `n=10`, 500x baseline):
   error at 3.76% spread saturates near 0.54%; at zero spread it is below
   `1e-7`.  High density alone did not cross 1%.
 * **Long transport**: single quad to 16 ns at 3.76% spread stayed at
-  ~0.61%; a valid localized FODO chain to 8 quadrupoles/6.4 ns stayed at
-  0.17% (the `k=1` short case was 1.18%).  Long transport alone did not
-  cross 1% in these valid tests, but it amplifies existing energy-spread
-  error.
-* **Large N** (fixed total charge): at 3.76% spread, `N=64..512` stayed at
-  0.14--0.27%; at 10.7% spread all `N=64..512` were 1.14--2.31% (driven by
-  spread, not cured by `N`).  The weak adjoint itself is capped at `N=64`;
-  `N>64` numbers are stock-FD model gap only.
-* **Weak-adjoint numerical accuracy**: in strong focusing complex decks the
-  weak 3D adjoint at `accuracy(12,12)` can itself exceed 1% error (10.1% at
-  `I=10000`, `dp=0`); it converged to 0.275% at accuracy 14 and 0.075% at
-  accuracy 16.  Use `accuracy(14,14)` or higher for strong-focusing decks and
-  validate locally; the tree model gap can still be >1%.
+  ~0.61%; a valid localized FODO chain to 8 quadrupoles/6.4 ns gave
+  0.0014--0.16% for `k=2,3,4,6,8` (the `k=1` short case was 1.18%), rechecked
+  with `dtmax=1e-12` and accuracy 14.  Long transport alone did not cross
+  1% in these valid tests, but it amplifies existing energy-spread error.
+* **Large N** (fixed total charge, baseline single quad): at 3.76% spread,
+  `N=64..512` stayed at 0.14--0.27%; at 10.7% spread all `N=64..512` were
+  1.14--2.31% (driven by spread, not cured by `N`).  The weak adjoint itself
+  is capped at `N=64`; `N>64` numbers are stock-FD model gap only.  The
+  complex-solenoid case is different and strongly `N`-sensitive (above).
+* **Maximum timestep and weak-adjoint numerical accuracy**: GPT `tmax` is a
+  stop time, not a maximum step.  The maximum step keyword is `dtmax`; put
+  an explicit `dtmax = 1e-12;` (or smaller) in strong-focusing decks and
+  raise `accuracy`.  With no `dtmax`, the weak 3D adjoint at `I=10000`,
+  `dp=0` had 10.1% error vs stock 3D FD; `dtmax=1e-12` reduced it to about
+  `2e-6` relative at accuracy 12/14.  At `dp=0.1` (`I=4000/10000`) the
+  adjoint still changed by >10% between accuracy 12/14/16 even with
+  `dtmax=1e-12`: those finite-spread strong-complex cases are not converged
+  at the tested settings.  Do not assume `accuracy(14,14)` alone fixes them;
+  validate against FD/3D and keep the model-gap check separate.  Fringe-field
+  FODO/reference checks were stable under explicit `dtmax`; the localized
+  `k=1` 1.18% and reference 9.8% boundaries did not move.
 
 The tree grouping approximation (`theta=0.5` vs `0.0`) was negligible
 (`<=1.2e-7` relative up to `N=512`) compared with the common-rest-frame/model

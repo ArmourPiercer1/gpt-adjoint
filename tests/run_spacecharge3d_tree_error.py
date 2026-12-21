@@ -7,6 +7,11 @@ reproduces the tree-vs-spacecharge3D finite-difference model-gap tables in
 committed report CSVs were measured separately with the API; the tree
 gradient itself must be referenced to stock GPT central differences.
 
+The complex-solenoid and localized-FODO scans use an explicit
+``dtmax = 1e-12`` and ``accuracy(14,14)``.  GPT's ``tmax`` is a stop time, not
+a maximum timestep; copy the precision protocol from the report when
+retesting strong-focusing decks.
+
 Requirements: stock ``gpt.exe``, ``numpy`` and ``easygdf``::
 
     PYTHONPATH=python python3 tests/run_spacecharge3d_tree_error.py \
@@ -65,13 +70,16 @@ def grid_shape(N):
     }.get(N, (4, 4, max(N // 16, 1)))
 
 
-def make_deck(N, dp, n, elements, T, sc, size_xy=4e-6, size_z=4e-6):
+def make_deck(N, dp, n, elements, T, sc, size_xy=4e-6, size_z=4e-6,
+              accuracy=12, dtmax=None):
     nx, ny, nz = grid_shape(N)
     lines = [
-        "accuracy(12,12);",
+        f"accuracy({accuracy},{accuracy});",
         "G0 = 1.1;",
         "p0 = sqrt(G0^2-1);",
     ]
+    if dtmax is not None:
+        lines.append(f"dtmax = {dtmax:.17g};")
     for i in range(N):
         ix = i % nx
         iy = (i // nx) % ny
@@ -116,11 +124,12 @@ def run_stock(work, text, name, stock, timeout):
 
 
 def fd_grad(work, stock, label, build_elements, T, sc, step,
-            dp=0.1, n=0.02, N=64, timeout=300):
+            dp=0.1, n=0.02, N=64, timeout=300, accuracy=12, dtmax=None):
     vals = []
     for sign in (-1, 1):
         elements = build_elements(sign * step)
-        text = make_deck(N, dp, n, elements, T, sc)
+        text = make_deck(N, dp, n, elements, T, sc,
+                         accuracy=accuracy, dtmax=dtmax)
         vals.append(run_stock(work, text, f"{label}_{sign:+d}", stock, timeout))
     return (vals[1] - vals[0]) / (2.0 * step)
 
@@ -166,9 +175,11 @@ def scan_long(work, stock, timeout):
               (G + d if i == 0 else G) * ((-1) ** i), 500.0)
             for i in range(k)]
         gt = fd_grad(work, stock, f"fodo_tree_{k}", build, T,
-                     "spacecharge3Dtree(0.5);", 0.0005, timeout=timeout)
+                     "spacecharge3Dtree(0.5);", 0.0005, timeout=timeout,
+                     accuracy=14, dtmax=1e-12)
         g3 = fd_grad(work, stock, f"fodo_3d_{k}", build, T,
-                     "spacecharge3D();", 0.0005, timeout=timeout)
+                     "spacecharge3D();", 0.0005, timeout=timeout,
+                     accuracy=14, dtmax=1e-12)
         rows.append({"study": "localized_fodo", "k": k, "T": T, "G": G,
                      "g_tree": gt, "g_3d": g3,
                      "rel_err_model_vs_tree": abs(g3 - gt) / abs(gt)})
@@ -178,28 +189,34 @@ def scan_long(work, stock, timeout):
 
 
 def scan_complex(work, stock, timeout):
+    """Precision retest: fixed-total-charge N=256 map.
+
+    The original N=64 h=0.005 scan was finite-N/FD-step sensitive and is
+    retained only in the report as a warning.  This scan uses the settings
+    that reproduce the stable N=256 rows of the complex table.
+    """
     rows = []
-    for dp in [0.0, 0.05, 0.1]:
-        for I in [0, 1000, 2000, 2500, 3000, 3500, 4000, 4500,
-                  5000, 7500, 10000, 15000, 20000]:
-            if dp == 0.0 and I not in [0, 1000, 10000, 20000]:
-                continue
-            if dp == 0.05 and I != 10000:
-                continue
-            build = lambda d, I=I: [
-                q(0.05, 0.1, 5.0 + d, 0.5),
-                sol(0.15, 0.05, I)]
-            gt = fd_grad(work, stock, f"complex_tree_{dp}_{I}", build,
-                         2.5e-9, "spacecharge3Dtree(0.5);", 0.005,
-                         dp=dp, timeout=timeout)
-            g3 = fd_grad(work, stock, f"complex_3d_{dp}_{I}", build,
-                         2.5e-9, "spacecharge3D();", 0.005,
-                         dp=dp, timeout=timeout)
-            rows.append({"study": "complex", "dp": dp, "I": I,
-                         "g_tree": gt, "g_3d": g3,
-                         "rel_err_model_vs_tree": abs(g3 - gt) / abs(gt)})
-            print(f"complex dp={dp} I={I}: "
-                  f"err={rows[-1]['rel_err_model_vs_tree']:.4e}", flush=True)
+    dp = 0.1
+    N = 256
+    n = 64.0 * 0.02 / N
+    for I in [0, 3000, 3500, 4000, 5000, 7500, 10000, 15000, 20000]:
+        build = lambda d, I=I: [
+            q(0.05, 0.1, 5.0 + d, 0.5),
+            sol(0.15, 0.05, I)]
+        gt = fd_grad(work, stock, f"complex_tree_{I}", build,
+                     2.5e-9, "spacecharge3Dtree(0.5);", 0.00125,
+                     dp=dp, n=n, N=N, timeout=timeout,
+                     accuracy=14, dtmax=1e-12)
+        g3 = fd_grad(work, stock, f"complex_3d_{I}", build,
+                     2.5e-9, "spacecharge3D();", 0.00125,
+                     dp=dp, n=n, N=N, timeout=timeout,
+                     accuracy=14, dtmax=1e-12)
+        rows.append({"study": "complex_N256", "dp": dp, "I": I,
+                     "N": N, "n": n, "dtmax": 1e-12, "accuracy": 14,
+                     "g_tree": gt, "g_3d": g3,
+                     "rel_err_model_vs_tree": abs(g3 - gt) / abs(gt)})
+        print(f"complex N={N} I={I}: "
+              f"err={rows[-1]['rel_err_model_vs_tree']:.4e}", flush=True)
     return rows
 
 

@@ -80,9 +80,13 @@ The extended tree-surrogate study in
 [spacecharge3d-tree-error.md](spacecharge3d-tree-error.md) quantifies the
 measured 1% error boundary across energy spread, long transport, charge
 density, large `N`, and complex quad+solenoid optics.  The reference short
-quadrupole crosses 1% at `sigma_G/mean_G ~= 9.8%`, but other optics
-(localized strong fringe, strong solenoid) can cross at 3.76% spread; details
-and data are in that report.  The stock-FD portion is reproducible with
+quadrupole crosses 1% at `sigma_G/mean_G ~= 9.8%`, but localized strong
+fringe optics can cross at 3.76% spread.  A precision retest showed that the
+strong-solenoid current scan is non-monotonic and finite-`N`/FD-step
+sensitive, with no stable current threshold; explicit `dtmax`/higher accuracy
+does not remove that, though it does fix weak-adjoint errors in the
+zero-spread solenoid case.  Details and data are in that report.  The
+stock-FD portion is reproducible with
 [tests/run_spacecharge3d_tree_error.py](../tests/run_spacecharge3d_tree_error.py).
 
 ## Known limitations
@@ -103,12 +107,16 @@ and data are in that report.  The stock-FD portion is reproducible with
   3D trajectory is only a surrogate.  The measured surrogate/model error is
   reported in [spacecharge3d-tree-error.md](spacecharge3d-tree-error.md):
   it exceeds 1% for the reference short quad above about 9.8% two-stream
-  `sigma_G/mean_G`, and can exceed 1% at 3.76% spread for strongly focused
-  localized/solenoid optics.  Long transport, high charge density, and large
-  `N` alone did not cross 1% at 3.76% spread in the tested geometries;
-  10.7% spread exceeds 1% for `N=64..512`.  In strong complex optics the weak
-  3D adjoint itself can exceed 1% numerical error at `accuracy(12,12)`; use
-  higher accuracy and local FD checks.
+  `sigma_G/mean_G`, and can exceed 1% at 3.76% spread for localized
+  strong-fringe optics.  The single-quad + strong-solenoid scan has no stable
+  current threshold: it is non-monotonic and finite-`N`/FD-step sensitive.
+  Long transport, high charge density, and large `N` alone did not cross 1%
+  at 3.76% spread in the tested single-quad geometries; 10.7% spread exceeds
+  1% for `N=64..512`.  In strong complex optics the weak 3D adjoint itself
+  can exceed 1% numerical error without an explicit maximum timestep
+  (`dtmax`); `tmax` is a stop time.  Even with `dtmax=1e-12`, finite-spread
+  strong-solenoid adjoints still changed >10% with accuracy 12/14/16, so
+  validate locally and keep numerical and model-gap checks separate.
 * `spacecharge3Dmesh` is intentionally out of scope for weak support: its
   gradient was numerically unstable in the study and no defensible
   differentiable PIC/Poisson interface is exposed.  The finite-difference
