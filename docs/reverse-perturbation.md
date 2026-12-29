@@ -150,6 +150,17 @@ Recommended production protocol:
 3. spot-check with a central finite difference (especially for
    `spacecharge3Dtree`) before using the result in an optimization.
 
+Both the base run and the reverse run build the canonical momentum from the
+Poincare-gauge quadrature described in [design.md](design.md); its panel
+count is adaptive, so a long lattice with a distant element no longer biases
+`K - K^T` in the costate transformation.  The settings
+(`[numerics] gauge_panels/gauge_min_panels/gauge_max_panels/gauge_tol`, or
+`GPT_AD_GAUGE_PANELS/GPT_AD_GAUGE_MIN_PANELS/GPT_AD_GAUGE_MAX_PANELS/`
+`GPT_AD_GAUGE_TOL`) are forwarded to both runs.  For the two-`bzgauss` 4f
+relay of issue #1 the reverse gradient now agrees with a stock central
+difference to `1e-7` relative or better on all four amplitude/width
+parameters (`tests/run_gauge_quadrature_validation.py`).
+
 Measured default-deck behavior on the reference short quadrupole illustrates
 why this matters: with adaptive steps and `accuracy(12,12)` the tree
 reverse result was about 3% from stock-tree FD at `epsilon=1e-2`, whereas

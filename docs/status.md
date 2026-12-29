@@ -87,6 +87,15 @@ fringe quadrupole, and a small stock-`spacecharge3Dtree` central-difference
 reference.  The default validation suite includes a light uniform-field
 reverse check.
 
+[tests/run_gauge_quadrature_validation.py](../tests/run_gauge_quadrature_validation.py)
+checks the Poincare-gauge quadrature that feeds the canonical gate: the
+two-`bzgauss` 4f relay from issue #1 passes at `2.9e-6` (time-stepping floor),
+a coarse fixed rule fails, the panel sweep converges monotonically, and four
+amplitude/width gradients from the continuous adjoint and from the
+reverse-perturbation path agree with stock-GPT central differences to `1e-7`
+or better.  The rule adapts its panel count; `[numerics]` and
+`GPT_AD_GAUGE_*` control it (see [design.md](design.md)).
+
 [tests/run_spacecharge3d_energy_spread.py](../tests/run_spacecharge3d_energy_spread.py)
 is the heavier energy-spread study for `spacecharge3D`,
 `spacecharge3Dtree`, and `spacecharge3Dmesh`; its data and curve are discussed

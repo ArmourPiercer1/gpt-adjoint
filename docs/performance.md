@@ -109,6 +109,15 @@ and compilation changed.
   [status.md](status.md).
 * The dense trajectory is still required by the C++ adjoint.  Checkpointing
   or streaming is future work.
+* The Poincare-gauge quadrature (0.4.1) costs 8 field evaluations per panel
+  and stops as soon as `A` and `dA/dr` stop changing, so a transport whose
+  lenses are well resolved pays about what the old fixed 16-point rule cost
+  (one panel = 8 evaluations) and only a long lattice with a distant element
+  pays for more panels.  Pure-electric decks skip the loop entirely because
+  no provider reports a magnetic field.  The `spacecharge3Dtree` reverse
+  baseline (`tests/run_reverse_tree_study.py --only baseline`) ran in 1.36 s
+  after the change against the ~1.4 s recorded before it, i.e. the difference
+  is inside the run-to-run scatter.
 
 ## Practical guidance
 

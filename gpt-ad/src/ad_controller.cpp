@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -263,34 +264,92 @@ static bool ad_load_seed(ADController *c)
 // magnetic field that decays at infinity and avoids attaching an arbitrary
 // analytic gauge to every element implementation.  The field is evaluated by
 // the same AD providers that are used in the adjoint pass.
-static void ad_A_grad(const double r[3], double t,
-                      double A[3], double dAdr[3][3])
+//
+// The integrand is smooth in lambda, but it is *not* uniformly resolved by a
+// single fixed rule: a field localized on a scale sigma (a Gaussian lens, a
+// short solenoid) is seen from a point a distance |d| away as a bump of width
+// sigma/|d| in lambda.  A 16-point rule on [0,1] therefore under-resolves the
+// fringe region of a long lattice, which shows up as a spurious canonical
+// residual in the symplectic gate and as a biased K matrix in the reverse
+// perturbation pass.  Use a composite Gauss-Legendre rule on [0,1] and refine
+// the panel count until both A and dA/dr stop changing.
+namespace {
+
+// 8-point Gauss-Legendre rule on [-1,1]; exact through degree 15, so a single
+// panel already integrates any polynomial transverse field exactly.
+const double AD_GL8_X[8] = {
+  -0.9602898564975363, -0.7966664774136267, -0.5255324099163290,
+  -0.1834346424956498,  0.1834346424956498,  0.5255324099163290,
+   0.7966664774136267,  0.9602898564975363
+};
+const double AD_GL8_W[8] = {
+  0.1012285362903763, 0.2223810344533745, 0.3137066458778873,
+  0.3626837833783620, 0.3626837833783620, 0.3137066458778873,
+  0.2223810344533745, 0.1012285362903763
+};
+
+struct AdGaugeSettings
 {
-  static const double nodes[16] = {
-    0.99470046749582497, 0.97228751153661630, 0.93281560119391593,
-    0.87770220417750155, 0.80893812220132189, 0.72900838882861363,
-    0.64080177538962946, 0.54750625491881877, 0.45249374508118129,
-    0.35919822461037054, 0.27099161117138632, 0.19106187779867811,
-    0.12229779582249850, 0.067184398806084122, 0.027712488463383700,
-    0.0052995325041750307
-  };
-  static const double weights[16] = {
-    0.013576229705877029, 0.031126761969323888, 0.047579255841246448,
-    0.062314485627766973, 0.074797994408288410, 0.084578259697501282,
-    0.091301707522461806, 0.094725305227534237, 0.094725305227534237,
-    0.091301707522461806, 0.084578259697501282, 0.074797994408288410,
-    0.062314485627766973, 0.047579255841246448, 0.031126761969323888,
-    0.013576229705877029
-  };
+  // panels > 0 forces that exact panel count and disables refinement.
+  int panels;
+  int min_panels;
+  int max_panels;
+  double tol;
+  double abs_floor_B;   // T, floor for the dA/dr convergence test
+  double abs_floor_A;   // T m, floor for the A convergence test
+};
+
+int ad_gauge_env_int(const char *name, int fallback)
+{
+  const char *s = std::getenv(name);
+  if (!s || !*s) return fallback;
+  char *end = nullptr;
+  const long v = std::strtol(s, &end, 10);
+  if (end == s || v < 0 || v > 100000) return fallback;
+  return (int)v;
+}
+
+double ad_gauge_env_double(const char *name, double fallback)
+{
+  const char *s = std::getenv(name);
+  if (!s || !*s) return fallback;
+  char *end = nullptr;
+  const double v = std::strtod(s, &end);
+  if (end == s || !(v > 0.0) || !std::isfinite(v)) return fallback;
+  return v;
+}
+
+const AdGaugeSettings &ad_gauge_settings()
+{
+  static const AdGaugeSettings s = [] {
+    AdGaugeSettings v;
+    v.panels = ad_gauge_env_int("GPT_AD_GAUGE_PANELS", 0);
+    v.min_panels = ad_gauge_env_int("GPT_AD_GAUGE_MIN_PANELS", 1);
+    v.max_panels = ad_gauge_env_int("GPT_AD_GAUGE_MAX_PANELS", 64);
+    v.tol = ad_gauge_env_double("GPT_AD_GAUGE_TOL", 1e-11);
+    v.abs_floor_B = 1e-15;
+    v.abs_floor_A = 1e-18;
+    if (v.min_panels < 1) v.min_panels = 1;
+    if (v.max_panels < v.min_panels) v.max_panels = v.min_panels;
+    return v;
+  }();
+  return s;
+}
+
+void ad_A_grad_rule(const double r[3], double t, int panels,
+                    double A[3], double dAdr[3][3])
+{
   for (int i = 0; i < 3; ++i)
   {
     A[i] = 0.0;
     for (int j = 0; j < 3; ++j) dAdr[i][j] = 0.0;
   }
+  const double inv_panels = 1.0 / (double)panels;
   for (ADProvider *pr : ad_provider_list())
   {
     if (!pr->has_magnetic) continue;
-    // Element-specific analytic vector potential (currently the point dipole).
+    // Element-specific analytic vector potential (point dipole, hard-edge
+    // multipoles, ...).
     double Ap[3], dAp[3][3];
     for (int i = 0; i < 3; ++i)
     {
@@ -311,35 +370,105 @@ static void ad_A_grad(const double r[3], double t,
     // away from unrelated singularities.
     const double O[3] = {pr->A_origin[0], pr->A_origin[1], pr->A_origin[2]};
     const double dvec[3] = {r[0] - O[0], r[1] - O[1], r[2] - O[2]};
-    for (int q = 0; q < 16; ++q)
+    for (int panel = 0; panel < panels; ++panel)
     {
-      const double lam = nodes[q];
-      const double w = weights[q];
-      const double pt[3] = {
-        O[0] + lam * dvec[0],
-        O[1] + lam * dvec[1],
-        O[2] + lam * dvec[2]
-      };
-      double E[3], B[3];
-      double dEdr[3][3], dBdr[3][3];
-      double dEdp[AD_MAX_LOCAL_PARAMS][3], dBdp[AD_MAX_LOCAL_PARAMS][3];
-      ad_eval_wcs_full(pr, pt, t, E, B, dEdr, dBdr, dEdp, dBdp);
-      double Bxd[3];
-      ad_cross(B, dvec, Bxd);
-      for (int i = 0; i < 3; ++i) A[i] += w * lam * Bxd[i];
-      for (int j = 0; j < 3; ++j)
+      for (int q = 0; q < 8; ++q)
       {
-        double dbcol[3] = {dBdr[0][j], dBdr[1][j], dBdr[2][j]};
-        double dbxd[3];
-        ad_cross(dbcol, dvec, dbxd);
-        double ej[3] = {0, 0, 0};
-        ej[j] = 1.0;
-        double Bxj[3];
-        ad_cross(B, ej, Bxj);
-        for (int i = 0; i < 3; ++i)
-          dAdr[i][j] += w * lam * (lam * dbxd[i] + Bxj[i]);
+        const double lam = (panel + 0.5 * (AD_GL8_X[q] + 1.0)) * inv_panels;
+        const double w = AD_GL8_W[q] * 0.5 * inv_panels;
+        const double pt[3] = {
+          O[0] + lam * dvec[0],
+          O[1] + lam * dvec[1],
+          O[2] + lam * dvec[2]
+        };
+        double E[3], B[3];
+        double dEdr[3][3], dBdr[3][3];
+        double dEdp[AD_MAX_LOCAL_PARAMS][3], dBdp[AD_MAX_LOCAL_PARAMS][3];
+        ad_eval_wcs_full(pr, pt, t, E, B, dEdr, dBdr, dEdp, dBdp);
+        double Bxd[3];
+        ad_cross(B, dvec, Bxd);
+        for (int i = 0; i < 3; ++i) A[i] += w * lam * Bxd[i];
+        for (int j = 0; j < 3; ++j)
+        {
+          double dbcol[3] = {dBdr[0][j], dBdr[1][j], dBdr[2][j]};
+          double dbxd[3];
+          ad_cross(dbcol, dvec, dbxd);
+          double ej[3] = {0, 0, 0};
+          ej[j] = 1.0;
+          double Bxj[3];
+          ad_cross(B, ej, Bxj);
+          for (int i = 0; i < 3; ++i)
+            dAdr[i][j] += w * lam * (lam * dbxd[i] + Bxj[i]);
+        }
       }
     }
+  }
+}
+
+bool ad_A_is_negligible(const double A[3], const double dAdr[3][3],
+                        const AdGaugeSettings &s)
+{
+  for (int i = 0; i < 3; ++i)
+  {
+    if (std::fabs(A[i]) > s.abs_floor_A) return false;
+    for (int j = 0; j < 3; ++j)
+      if (std::fabs(dAdr[i][j]) > s.abs_floor_B) return false;
+  }
+  return true;
+}
+
+bool ad_A_converged(const double A1[3], const double dA1[3][3],
+                    const double A2[3], const double dA2[3][3],
+                    const AdGaugeSettings &s)
+{
+  double scale_B = 0.0, err_B = 0.0, scale_A = 0.0, err_A = 0.0;
+  for (int i = 0; i < 3; ++i)
+  {
+    scale_A = std::max(scale_A, std::fabs(A2[i]));
+    err_A = std::max(err_A, std::fabs(A2[i] - A1[i]));
+    for (int j = 0; j < 3; ++j)
+    {
+      scale_B = std::max(scale_B, std::fabs(dA2[i][j]));
+      err_B = std::max(err_B, std::fabs(dA2[i][j] - dA1[i][j]));
+    }
+  }
+  return err_B <= s.tol * scale_B + s.abs_floor_B &&
+         err_A <= s.tol * scale_A + s.abs_floor_A;
+}
+
+void ad_A_copy(double dstA[3], double dstdA[3][3],
+               const double srcA[3], const double srcdA[3][3])
+{
+  for (int i = 0; i < 3; ++i)
+  {
+    dstA[i] = srcA[i];
+    for (int j = 0; j < 3; ++j) dstdA[i][j] = srcdA[i][j];
+  }
+}
+
+}  // namespace
+
+static void ad_A_grad(const double r[3], double t,
+                      double A[3], double dAdr[3][3])
+{
+  const AdGaugeSettings &s = ad_gauge_settings();
+  if (s.panels > 0)
+  {
+    ad_A_grad_rule(r, t, s.panels, A, dAdr);
+    return;
+  }
+  int panels = s.min_panels;
+  ad_A_grad_rule(r, t, panels, A, dAdr);
+  if (ad_A_is_negligible(A, dAdr, s)) return;
+  double A2[3], dA2[3][3];
+  while (panels < s.max_panels)
+  {
+    const int next = std::min(2 * panels, s.max_panels);
+    ad_A_grad_rule(r, t, next, A2, dA2);
+    const bool converged = ad_A_converged(A, dAdr, A2, dA2, s);
+    ad_A_copy(A, dAdr, A2, dA2);
+    panels = next;
+    if (converged) return;
   }
 }
 

@@ -8,7 +8,7 @@ import tempfile
 import errno
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 
 
 @dataclass
@@ -37,6 +37,16 @@ def _win_path(path: Path) -> str:
     return p.stdout.strip()
 
 
+def _wsl_env_names() -> set[str]:
+    """Names already listed in WSLENV (the interop forwarding list)."""
+    names = set()
+    for part in os.environ.get("WSLENV", "").split(":"):
+        if not part:
+            continue
+        names.add(part.split("/", 1)[0])
+    return names
+
+
 def _quote_windows(arg: str) -> str:
     # Simple quoting sufficient for GPT's CLI (paths and var=value tokens).
     if not arg or any(c.isspace() or c in '&|<>^"' for c in arg):
@@ -54,14 +64,31 @@ def run_gpt_ad(
     threads: int = 0,
     timeout: float | None = None,
     gdf: bool = True,
+    env: Mapping[str, str] | None = None,
 ) -> RunResult:
     """Run ``gpt_ad.exe -o output deck [extra_args]`` in *cwd*.
 
     On WSL the executable lives on the Linux filesystem.  A tiny .bat file is
     created in *cwd* so that Windows gets a valid working directory (UNC
     current directories are not supported by cmd.exe).
+
+    *env* adds environment overrides for the child process (for example the
+    ``GPT_AD_GAUGE_*`` quadrature settings provided by ``Config.gauge_env``).
     """
     cwd = Path(cwd).resolve()
+    child_env = None
+    if env:
+        child_env = {**os.environ, **{str(k): str(v) for k, v in env.items()}}
+        if os.name != "nt":
+            # WSL interop only forwards the variables listed in WSLENV to the
+            # Windows side; without this the child silently keeps the Windows
+            # environment and every override is lost.
+            forwarded = [k for k in env if str(k) not in _wsl_env_names()]
+            if forwarded:
+                parts = [p for p in os.environ.get("WSLENV", "").split(":")
+                         if p]
+                parts.extend(forwarded)
+                child_env["WSLENV"] = ":".join(parts)
     deck = Path(deck)
     if not deck.is_absolute():
         deck = cwd / deck
@@ -81,7 +108,8 @@ def run_gpt_ad(
     if os.name == "nt":
         cmd = [str(exe)] + cli
         proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True,
-                              text=True, errors="replace", timeout=timeout)
+                              text=True, errors="replace", timeout=timeout,
+                              env=child_env)
         return RunResult(proc.returncode, proc.stdout, proc.stderr, out_path)
 
     if not _is_wsl():
@@ -102,7 +130,8 @@ def run_gpt_ad(
         cmd = ["cmd.exe", "/c", bat_win]
         try:
             proc = subprocess.run(cmd, cwd=str(cwd),
-                                  capture_output=True, timeout=timeout)
+                                  capture_output=True, timeout=timeout,
+                                  env=child_env)
         except OSError as exc:
             # Some restricted WSL sandboxes expose the WSL init helper but do
             # not register the PE binfmt entry.  The helper is the same
@@ -114,7 +143,8 @@ def run_gpt_ad(
             if not cmd_exe:
                 raise
             proc = subprocess.run(["/init", cmd_exe, *cmd[1:]], cwd=str(cwd),
-                                  capture_output=True, timeout=timeout)
+                                  capture_output=True, timeout=timeout,
+                                  env=child_env)
         stdout = proc.stdout.decode("utf-8", errors="replace")
         stderr = proc.stderr.decode("utf-8", errors="replace")
         return RunResult(proc.returncode, stdout, stderr, out_path)

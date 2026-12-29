@@ -29,6 +29,10 @@ See [gpt-ad.toml.example](../gpt-ad.toml.example) for a documented template.
 | `features.field_maps` | `false` | enable the experimental `map2D_B/E`, `map3D_B/E` paths |
 | `features.rf` | `false` | enable the experimental analytic RF elements |
 | `adjoint.final_record_only` | `true` | Python reads only the last trajectory record for the terminal seed |
+| `numerics.gauge_panels` | `0` | Poincare-gauge quadrature: `0` = adaptive panel count, `>0` forces that many panels |
+| `numerics.gauge_min_panels` | `1` | first panel count tried by the adaptive rule |
+| `numerics.gauge_max_panels` | `64` | refinement cap |
+| `numerics.gauge_tol` | `1e-11` | relative change of `A`/`dA/dr` accepted as converged |
 | `selectors.parameters` | `[]` | default selector list; empty means all differentiable parameters |
 
 Environment overrides:
@@ -41,6 +45,8 @@ Environment overrides:
 * `GPT_AD_SYMPLECTIC=1|0`
 * `GPT_AD_SYMPLECTIC_TOL`
 * `GPT_AD_THREADS`
+* `GPT_AD_GAUGE_PANELS`, `GPT_AD_GAUGE_MIN_PANELS`,
+  `GPT_AD_GAUGE_MAX_PANELS`, `GPT_AD_GAUGE_TOL`
 
 The feature opt-ins are deliberately off by default.  A deck containing
 `spacecharge3Dclassic`, weak `spacecharge3D`, an analytic RF element, or a

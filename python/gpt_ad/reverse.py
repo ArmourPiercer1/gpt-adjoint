@@ -209,7 +209,8 @@ def gradient_reverse(
 
     t0 = time.perf_counter()
     base_run = run_gpt_ad(base_deck, workdir, output="ad_reverse_base.gdf",
-                          exe=exe, timeout=timeout, threads=config.threads)
+                          exe=exe, timeout=timeout, threads=config.threads,
+                          env=config.gauge_env())
     base_seconds = time.perf_counter() - t0
     _check_run(base_run, "reverse-perturbation base GPT run")
     base_traj_path = workdir / base_traj
@@ -272,7 +273,8 @@ def gradient_reverse(
 
     t1 = time.perf_counter()
     rev_run = run_gpt_ad(rev_deck, workdir, output="ad_reverse_out.gdf",
-                         exe=exe, timeout=timeout, threads=config.threads)
+                         exe=exe, timeout=timeout, threads=config.threads,
+                         env=config.gauge_env())
     reverse_seconds = time.perf_counter() - t1
     _check_run(rev_run, "reverse-perturbation reverse GPT run")
     grad = read_gradient(workdir / rev_grad)

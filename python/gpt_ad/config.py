@@ -40,6 +40,14 @@ DEFAULTS: dict[str, Any] = {
         # driver only needs the final record for the terminal seed.
         "final_record_only": True,
     },
+    "numerics": {
+        # Poincare-gauge quadrature used to build the canonical momentum.
+        # ``gauge_panels`` forces a fixed panel count (0 = adaptive).
+        "gauge_panels": 0,
+        "gauge_min_panels": 1,
+        "gauge_max_panels": 64,
+        "gauge_tol": 1e-11,
+    },
     "selectors": {
         "parameters": [],
     },
@@ -58,11 +66,24 @@ class Config:
     enable_field_maps: bool = False
     enable_rf: bool = False
     final_record_only: bool = True
+    gauge_panels: int = 0
+    gauge_min_panels: int = 1
+    gauge_max_panels: int = 64
+    gauge_tol: float = 1e-11
     default_selectors: list[str] = field(default_factory=list)
     source: str | None = None
 
     def with_overrides(self, **kwargs) -> "Config":
         return replace(self, **kwargs)
+
+    def gauge_env(self) -> dict[str, str]:
+        """Environment overrides for the C++ Poincare-gauge quadrature."""
+        return {
+            "GPT_AD_GAUGE_PANELS": str(int(self.gauge_panels)),
+            "GPT_AD_GAUGE_MIN_PANELS": str(int(self.gauge_min_panels)),
+            "GPT_AD_GAUGE_MAX_PANELS": str(int(self.gauge_max_panels)),
+            "GPT_AD_GAUGE_TOL": f"{float(self.gauge_tol):.17g}",
+        }
 
 
 def _merge(base: dict[str, Any], update: dict[str, Any], where: str = "") -> None:
@@ -103,6 +124,24 @@ def _from_mapping(data: dict[str, Any], source: str | None) -> Config:
     threads = int(backend["threads"])
     if threads < 0:
         raise ConfigError("backend.threads must be >= 0")
+    num = merged["numerics"]
+    try:
+        gauge_panels = int(num["gauge_panels"])
+        gauge_min = int(num["gauge_min_panels"])
+        gauge_max = int(num["gauge_max_panels"])
+        gauge_tol = float(num["gauge_tol"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ConfigError(
+            "numerics.gauge_panels/gauge_min_panels/gauge_max_panels must be "
+            "integers and numerics.gauge_tol must be a number") from exc
+    if gauge_panels < 0:
+        raise ConfigError("numerics.gauge_panels must be >= 0")
+    if gauge_min < 1:
+        raise ConfigError("numerics.gauge_min_panels must be >= 1")
+    if gauge_max < gauge_min:
+        raise ConfigError("numerics.gauge_max_panels must be >= gauge_min_panels")
+    if not (gauge_tol > 0.0):
+        raise ConfigError("numerics.gauge_tol must be positive")
     return Config(
         exe=backend["exe"],
         timeout=(None if backend["timeout"] is None else float(backend["timeout"])),
@@ -114,6 +153,10 @@ def _from_mapping(data: dict[str, Any], source: str | None) -> Config:
         enable_field_maps=features["field_maps"],
         enable_rf=features["rf"],
         final_record_only=adjoint["final_record_only"],
+        gauge_panels=gauge_panels,
+        gauge_min_panels=gauge_min,
+        gauge_max_panels=gauge_max,
+        gauge_tol=gauge_tol,
         default_selectors=list(selectors),
         source=source,
     )
@@ -185,4 +228,16 @@ def load_config(path: str | Path | None = None, *, use_default_file: bool = True
     threads = os.environ.get("GPT_AD_THREADS")
     if threads:
         overrides["threads"] = int(threads)
+    panels = os.environ.get("GPT_AD_GAUGE_PANELS")
+    if panels:
+        overrides["gauge_panels"] = int(panels)
+    panels = os.environ.get("GPT_AD_GAUGE_MIN_PANELS")
+    if panels:
+        overrides["gauge_min_panels"] = int(panels)
+    panels = os.environ.get("GPT_AD_GAUGE_MAX_PANELS")
+    if panels:
+        overrides["gauge_max_panels"] = int(panels)
+    gauge_tol = os.environ.get("GPT_AD_GAUGE_TOL")
+    if gauge_tol:
+        overrides["gauge_tol"] = float(gauge_tol)
     return cfg.with_overrides(**overrides)

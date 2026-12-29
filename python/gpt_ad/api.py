@@ -161,7 +161,7 @@ def run_forward(
     else:
         run = run_gpt_ad(workdir / "ad_forward.in", workdir,
                          output=output, exe=exe, timeout=timeout,
-                         threads=config.threads)
+                         threads=config.threads, env=config.gauge_env())
         _check_run(run, "forward GPT run")
     trajectory = read_trajectory(
         traj_path, final_only=config.final_record_only)
@@ -204,7 +204,7 @@ def check_symplectic(
     _copy_map_assets(converted_check, deck.parent, workdir)
     run = run_gpt_ad(workdir / "ad_check.in", workdir,
                      output="ad_check.gdf", exe=exe, timeout=timeout,
-                     threads=config.threads)
+                     threads=config.threads, env=config.gauge_env())
     _check_run(run, "symplectic-check GPT run")
     from .io import read_trajectory
     traj = read_trajectory(workdir / "ad_check_traj.bin", final_only=True)
@@ -291,7 +291,7 @@ def gradient(
 
     run = run_gpt_ad(workdir / "ad_adjoint.in", workdir,
                      output="ad_adjoint.gdf", exe=exe, timeout=timeout,
-                     threads=config.threads)
+                     threads=config.threads, env=config.gauge_env())
     try:
         _check_run(run, "adjoint GPT run")
     except GptRunError as exc:

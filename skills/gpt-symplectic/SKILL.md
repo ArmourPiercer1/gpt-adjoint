@@ -99,6 +99,16 @@ solenoid gave `rel=0.78` from the mechanical map.
   `overlaptest()`).  A deck with overlapping local quadrupoles can show a
   large gate error even when accuracy is increased; fix the layout rather
   than the tolerance.  Global elements do superpose.
+- **A long lattice can expose the gauge quadrature.**  The canonical momentum
+  needs `A(r) = int_0^1 lambda B(lambda r) x r dlambda`.  A localized field
+  seen from a distance `d` is a bump of width `width/d` in `lambda`, so a
+  fixed rule under-resolves a lens that is many widths away and inflates the
+  residual without any accuracy problem in GPT itself.  Since 0.4.1 the rule
+  refines its panel count automatically; if a residual still looks like a
+  quadrature artefact, tighten `GPT_AD_GAUGE_TOL` or raise
+  `GPT_AD_GAUGE_MAX_PANELS`, and use `GPT_AD_GAUGE_PANELS=1` to confirm.  A
+  reference case: a two-`bzgauss` 4f relay went from `4.10e-4` (single
+  16-point panel) to `2.91e-6` (adaptive), which is its time-stepping floor.
 
 Measured on the quadrupole example:
 

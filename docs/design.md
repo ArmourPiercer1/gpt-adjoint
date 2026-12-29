@@ -136,13 +136,59 @@ The code uses the Poincare gauge
 A(r) = integral_0^1 lambda ( B(lambda r) x r ) dlambda,
 ```
 
-and its gradient, evaluated by 16-point Gauss-Legendre quadrature over the
+and its gradient, evaluated by composite Gauss-Legendre quadrature over the
 same AD field providers.  This works for any divergence-free static magnetic
 field that decays at infinity.  Electric-only fields have `A=0`; the
 transformation becomes the identity.  The adjoint gradient itself is computed
 for the mechanical GPT ODE and remains the correct derivative; the canonical
 transformation is used for the symplectic gate (and for validating the
 physical quality of the transport).
+
+### Poincare-gauge quadrature
+
+The integral is not equally easy everywhere.  A field localized on a scale
+`w` (a Gaussian lens of width `w`, a fringe of length `w`) is seen from a
+point a distance `d` away as a bump of width `w/d` in the integration
+variable `lambda`: `B(lambda r)` only samples the region `lambda <~ w/d`.
+The further the particle is from the element, the narrower the integrand.
+In a long lattice the fringe of the first element is easily `10-20 w` away,
+i.e. a bump `1/10 - 1/20` wide on `[0,1]`.
+
+A single fixed rule on `[0,1]` therefore under-resolves exactly the far
+elements, which is where a smooth-looking transport accumulates its
+canonical-momentum error.  In the two-`bzgauss` 4f relay of issue #1 the old
+16-point single-panel rule left a gate residual of `4.10e-4` and rejected a
+transport whose actual (time-stepping) residual is `2.91e-6`.
+
+The rule is now composite: 8-point Gauss-Legendre on each of `n` equal
+panels of `[0,1]`, with `lambda_q = (panel + x_q/2 + 1/2)/n` and
+`w_q = w_q^0/(2n)`, and the panel count refined `1, 2, 4, ...` until both
+`A` and `dA/dr` change by less than `gauge_tol` between refinements (with
+small absolute floors so that an exactly zero field returns immediately).
+The same panel count is used by the gate and by both gradient paths, so the
+canonical momentum is consistent between them.
+
+Controls (`[numerics]` in `gpt-ad.toml`, or the equivalent environment
+variables, which is how the Python driver forwards the settings):
+
+| setting | environment | default | meaning |
+| --- | --- | --- | --- |
+| `gauge_panels` | `GPT_AD_GAUGE_PANELS` | `0` | force a fixed panel count; `0` = adaptive |
+| `gauge_min_panels` | `GPT_AD_GAUGE_MIN_PANELS` | `1` | first trial panel count |
+| `gauge_max_panels` | `GPT_AD_GAUGE_MAX_PANELS` | `64` | refinement cap |
+| `gauge_tol` | `GPT_AD_GAUGE_TOL` | `1e-11` | relative change accepted as converged |
+
+Measured convergence for the 4f relay (canonical gate residual):
+
+| panels | 1 | 2 | 4 | 8 | 16 | adaptive |
+| --- | --- | --- | --- | --- | --- | --- |
+| residual | 2.12e-1 | 6.67e-3 | 6.03e-6 | 2.905e-6 | 2.905e-6 | 2.905e-6 |
+
+The residual plateaus at `2.905e-6` from 8 panels on, which is the
+`accuracy(12,12)` time-stepping floor of that deck: adding panels no longer
+changes the answer.  `tests/run_gauge_quadrature_validation.py` pins the
+gate result, the panel sweep and the agreement of the continuous-adjoint and
+reverse-perturbation gradients with a stock-GPT central difference.
 
 ## 5. Element implementation
 

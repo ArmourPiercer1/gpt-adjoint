@@ -198,7 +198,12 @@ reject the trajectory.
    ```
    `ok=false` means the canonical transport map is not symplectic within the
    tolerance.  Raise GPT accuracy (e.g. `accuracy(10,10)`) or inspect the
-   reported error before trusting a gradient.
+   reported error before trusting a gradient.  If the residual is large only
+   for a long lattice (a distant lens/fringe), the Poincare-gauge quadrature
+   may be the cause: it adapts its panel count by default, so first try a
+   smaller `numerics.gauge_tol` (e.g. `GPT_AD_GAUGE_TOL=1e-13`) or more
+   `GPT_AD_GAUGE_MAX_PANELS`.  `GPT_AD_GAUGE_PANELS=1` reproduces the old
+   single-panel behaviour when you need to confirm that diagnosis.
 2. **Run the adjoint gradient**:
    ```bash
    python3 -m gpt_ad gradient examples/quadrupole.in work_quad \

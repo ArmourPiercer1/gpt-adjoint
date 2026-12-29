@@ -409,6 +409,15 @@ coverage and limitations.
 supported RF elements, their gates, and their gradients against stock-GPT
 central differences.
 
+[tests/run_gauge_quadrature_validation.py](tests/run_gauge_quadrature_validation.py)
+is the regression test for the Poincare-gauge quadrature (issue #1).  It runs
+the two-`bzgauss` 4f relay of the report, pins the canonical gate residual at
+the time-stepping floor (`2.9e-6`, passing `1e-5`), shows that a coarse fixed
+rule still fails, and checks four amplitude/width gradients of the continuous
+adjoint and of the reverse-perturbation path against stock-GPT central
+differences.  The quadrature panel count is adaptive and configurable; see
+[docs/design.md](docs/design.md#poincare-gauge-quadrature).
+
 ## Build
 
 The private build tree is intentionally not committed: it contains GPT's
@@ -529,6 +538,7 @@ skills/gpt-ad/                    DSH/Claude-style skill for the module
 skills/gpt-symplectic/            DSH/Claude-style skill for the checker
 tests/run_validation.py           end-to-end validation
 tests/run_rf_validation.py        analytic RF element validation
+tests/run_gauge_quadrature_validation.py  Poincare-gauge quadrature regression (issue #1)
 tests/run_spacecharge3d_energy_spread.py  heavy space-charge study
 tests/run_spacecharge3d_tree_error.py     tree-surrogate model-gap scans
 tests/benchmark.py                wall-time benchmark
