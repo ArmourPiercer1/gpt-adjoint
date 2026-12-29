@@ -31,7 +31,7 @@ See [gpt-ad.toml.example](../gpt-ad.toml.example) for a documented template.
 | `adjoint.final_record_only` | `true` | Python reads only the last trajectory record for the terminal seed |
 | `numerics.gauge_panels` | `0` | Poincare-gauge quadrature: `0` = adaptive panel count, `>0` forces that many panels |
 | `numerics.gauge_min_panels` | `1` | first panel count tried by the adaptive rule |
-| `numerics.gauge_max_panels` | `64` | refinement cap |
+| `numerics.gauge_max_panels` | `256` | refinement cap; the gate warns when it is reached without convergence |
 | `numerics.gauge_tol` | `1e-11` | relative change of `A`/`dA/dr` accepted as converged |
 | `selectors.parameters` | `[]` | default selector list; empty means all differentiable parameters |
 

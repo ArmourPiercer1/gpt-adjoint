@@ -199,9 +199,11 @@ def main(argv=None) -> int:
                 max_step=ns.max_step, config=cfg)
             _json_dump(r.as_dict())
         elif ns.cmd == "check":
-            _json_dump(check_symplectic(
-                ns.deck, ns.workdir, tol=cfg.symplectic_tol,
-                config=cfg).as_dict())
+            report = check_symplectic(ns.deck, ns.workdir,
+                                      tol=cfg.symplectic_tol, config=cfg)
+            for warning in report.warnings:
+                print(warning, file=sys.stderr)
+            _json_dump(report.as_dict())
         elif ns.cmd == "list-parameters":
             selectors = (ns.selectors if ns.selectors is not None
                          else (cfg.default_selectors or None))

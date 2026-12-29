@@ -46,6 +46,6 @@ PYTHONPATH=$PWD/python python3 tests/run_validation.py   # requires built gpt_ad
 
 ## Version
 
-Current package version: `0.4.1` (see `pyproject.toml`).  Bump the version in
+Current package version: `0.4.2` (see `pyproject.toml`).  Bump the version in
 `pyproject.toml` and `python/gpt_ad/__init__.py` together; add a changelog
 entry for public releases.

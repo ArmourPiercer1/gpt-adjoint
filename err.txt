@@ -1,0 +1,1 @@
+AD warning: Poincare-gauge quadrature still changing at gauge_max_panels=64 (relative change 1.0e+00 at t=0.000000e+00, |A|=0.00e+00, |dA/dr|=4.13e-13); the canonical residual may be quadrature-limited.  Raise GPT_AD_GAUGE_MAX_PANELS or [numerics] gauge_max_panels and re-check.

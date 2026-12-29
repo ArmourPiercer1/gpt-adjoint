@@ -50,6 +50,20 @@ def _copy_map_assets(converted: ConvertedDeck, source_dir: Path,
             shutil.copy2(src, dst)
 
 
+def _ad_warnings(run) -> list[str]:
+    """Collect AD warnings (gauge quadrature, ...) from a GPT run."""
+    text = ((getattr(run, "stderr", "") or "") + "\n" +
+            (getattr(run, "stdout", "") or ""))
+    return [ln.strip() for ln in text.splitlines() if "AD warning:" in ln]
+
+
+def _with_warnings(report: SymplecticReport,
+                   warnings: list[str]) -> SymplecticReport:
+    report.warnings = list(warnings)
+    report.quadrature_ok = not any("quadrature" in w for w in warnings)
+    return report
+
+
 @dataclass
 class ForwardResult:
     deck: Path
@@ -66,14 +80,15 @@ class ForwardResult:
 
     def symplectic(self, *, tol: float = 1e-5) -> SymplecticReport:
         if self.state_jac.get("coupled"):
-            return check_matrices([self.state_jac["global_matrix"]],
-                                  T=self.state_jac["T"], tol=tol)
-        mats = [m for m, a in zip(self.state_jac["matrices"], self.final_alive)
-                if a]
-        if not mats:
-            raise ValueError("no alive particles at the final time")
-        return check_matrices(mats,
-                              T=self.state_jac["T"], tol=tol)
+            report = check_matrices([self.state_jac["global_matrix"]],
+                                    T=self.state_jac["T"], tol=tol)
+        else:
+            mats = [m for m, a in zip(self.state_jac["matrices"],
+                                      self.final_alive) if a]
+            if not mats:
+                raise ValueError("no alive particles at the final time")
+            report = check_matrices(mats, T=self.state_jac["T"], tol=tol)
+        return _with_warnings(report, _ad_warnings(self.run))
 
 
 @dataclass
@@ -210,11 +225,13 @@ def check_symplectic(
     traj = read_trajectory(workdir / "ad_check_traj.bin", final_only=True)
     data = read_state_jacobian(workdir / "ad_check_state.bin")
     if data.get("coupled"):
-        return check_matrices([data["global_matrix"]], T=data["T"], tol=tol)
-    mats = [m for m, a in zip(data["matrices"], traj.alive[-1]) if a]
-    if not mats:
-        raise ValueError("no alive particles at the final time")
-    return check_matrices(mats, T=data["T"], tol=tol)
+        report = check_matrices([data["global_matrix"]], T=data["T"], tol=tol)
+    else:
+        mats = [m for m, a in zip(data["matrices"], traj.alive[-1]) if a]
+        if not mats:
+            raise ValueError("no alive particles at the final time")
+        report = check_matrices(mats, T=data["T"], tol=tol)
+    return _with_warnings(report, _ad_warnings(run))
 
 
 def gradient(

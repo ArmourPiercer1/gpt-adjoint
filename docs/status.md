@@ -93,8 +93,15 @@ two-`bzgauss` 4f relay from issue #1 passes at `2.9e-6` (time-stepping floor),
 a coarse fixed rule fails, the panel sweep converges monotonically, and four
 amplitude/width gradients from the continuous adjoint and from the
 reverse-perturbation path agree with stock-GPT central differences to `1e-7`
-or better.  The rule adapts its panel count; `[numerics]` and
-`GPT_AD_GAUGE_*` control it (see [design.md](design.md)).
+or better.  The rule adapts its panel count, and it covers the case where the
+field is much shorter than its distance to the particle: two lenses held at a
+fixed focal length with `sigma` shrunk to a distance/width ratio of 180 are
+still certified by the default cap (`3.7e-8`), and the suite pins both the
+refusal at a deliberately small cap and the recovery when the cap is raised.
+`[numerics]` and `GPT_AD_GAUGE_*` control it; the operating envelope
+(`|r|/width` up to ~250 at the default, ~500 at 512 panels) and the stderr
+warning emitted at the cap are documented in
+[design.md](design.md#poincare-gauge-quadrature).
 
 [tests/run_spacecharge3d_energy_spread.py](../tests/run_spacecharge3d_energy_spread.py)
 is the heavier energy-spread study for `spacecharge3D`,

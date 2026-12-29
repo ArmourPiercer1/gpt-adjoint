@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "tolerance": 1e-05,
+  "npar": 1,
+  "T": 5.1547171e-10,
+  "max_abs": 1.2122519716736539e-05,
+  "relative": 7.002257106923456e-06,
+  "det_min": 1.0000000000152474,
+  "det_max": 1.0000000000152474,
+  "dimension": 6,
+  "quadrature_ok": false,
+  "warnings": [
+    "AD warning: Poincare-gauge quadrature still changing at gauge_max_panels=64 (relative change 1.0e+00 at t=0.000000e+00, |A|=0.00e+00, |dA/dr|=4.13e-13); the canonical residual may be quadrature-limited.  Raise GPT_AD_GAUGE_MAX_PANELS or [numerics] gauge_max_panels and re-check."
+  ],
+  "per_particle": [
+    {
+      "max_abs": 1.2122519716736539e-05,
+      "frobenius": 1.7151956959739616e-05,
+      "relative": 7.002257106923456e-06,
+      "det": 1.0000000000152474,
+      "particle": 0,
+      "ok": true
+    }
+  ]
+}

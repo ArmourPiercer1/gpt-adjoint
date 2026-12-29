@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
 
@@ -120,6 +120,11 @@ class SymplecticReport:
     det_max: float
     per_particle: list[dict]
     dimension: int = 6
+    # Diagnostics from the gauge quadrature inside the transport.  A residual
+    # that is limited by the gauge quadrature is not a property of the
+    # transport, so surface it instead of silently failing the gate.
+    quadrature_ok: bool = True
+    warnings: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {
@@ -132,6 +137,8 @@ class SymplecticReport:
             "det_min": self.det_min,
             "det_max": self.det_max,
             "dimension": self.dimension,
+            "quadrature_ok": self.quadrature_ok,
+            "warnings": list(self.warnings),
             "per_particle": [
                 {k: v for k, v in d.items() if k != "matrix"}
                 for d in self.per_particle

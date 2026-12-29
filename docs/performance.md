@@ -113,7 +113,11 @@ and compilation changed.
   and stops as soon as `A` and `dA/dr` stop changing, so a transport whose
   lenses are well resolved pays about what the old fixed 16-point rule cost
   (one panel = 8 evaluations) and only a long lattice with a distant element
-  pays for more panels.  Pure-electric decks skip the loop entirely because
+  pays for more panels.  The cap was raised from 64 to 256 panels in 0.4.2
+  because the cost is only paid where refinement is actually needed: the 4f
+  relay still stops at 8 panels, and the only extra work on a normal deck is
+  the odd-panel cross-check that runs when the cap is reached (one extra
+  rule evaluation, no measurable change in the suite timings).  Pure-electric decks skip the loop entirely because
   no provider reports a magnetic field.  The `spacecharge3Dtree` reverse
   baseline (`tests/run_reverse_tree_study.py --only baseline`) ran in 1.36 s
   after the change against the ~1.4 s recorded before it, i.e. the difference

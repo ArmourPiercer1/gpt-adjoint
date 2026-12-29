@@ -325,7 +325,7 @@ const AdGaugeSettings &ad_gauge_settings()
     AdGaugeSettings v;
     v.panels = ad_gauge_env_int("GPT_AD_GAUGE_PANELS", 0);
     v.min_panels = ad_gauge_env_int("GPT_AD_GAUGE_MIN_PANELS", 1);
-    v.max_panels = ad_gauge_env_int("GPT_AD_GAUGE_MAX_PANELS", 64);
+    v.max_panels = ad_gauge_env_int("GPT_AD_GAUGE_MAX_PANELS", 256);
     v.tol = ad_gauge_env_double("GPT_AD_GAUGE_TOL", 1e-11);
     v.abs_floor_B = 1e-15;
     v.abs_floor_A = 1e-18;
@@ -448,6 +448,100 @@ void ad_A_copy(double dstA[3], double dstdA[3][3],
 
 }  // namespace
 
+// Refinement stopped at the panel cap while the estimate was still moving:
+// the canonical residual is then limited by this quadrature rather than by
+// the transport.  A single run evaluates A at many points (gate, tangent
+// path, adjoint path); the call that matters is the one with the largest
+// field gradient, so keep the worst candidate and report it once at exit.
+struct AdGaugeWarn
+{
+  bool pending = false;
+  int panels = 0;
+  double rel_change = 0.0;
+  double t = 0.0;
+  double na = 0.0;
+  double nk = 0.0;
+};
+
+static AdGaugeWarn g_gauge_warn;
+
+static void ad_gauge_flush_warning()
+{
+  if (!g_gauge_warn.pending) return;
+  std::fprintf(stderr,
+               "AD warning: Poincare-gauge quadrature still changing at "
+               "gauge_max_panels=%d (relative change %.1e at t=%.6e, "
+               "|A|=%.2e, |dA/dr|=%.2e); the canonical residual may be "
+               "quadrature-limited.  Raise GPT_AD_GAUGE_MAX_PANELS or "
+               "[numerics] gauge_max_panels and re-check.\n",
+               g_gauge_warn.panels, g_gauge_warn.rel_change, g_gauge_warn.t,
+               g_gauge_warn.na, g_gauge_warn.nk);
+  std::fflush(stderr);
+}
+
+static void ad_gauge_note_unconverged(int panels, double rel_change,
+                                      const double A[3],
+                                      const double dAdr[3][3], double t)
+{
+  if (rel_change <= 1e-2) return;
+  double na = 0.0, nk = 0.0;
+  for (int i = 0; i < 3; ++i)
+  {
+    na = std::max(na, std::fabs(A[i]));
+    for (int j = 0; j < 3; ++j) nk = std::max(nk, std::fabs(dAdr[i][j]));
+  }
+  if (!g_gauge_warn.pending)
+  {
+    static bool registered = false;
+    if (!registered)
+    {
+      registered = true;
+      std::atexit(ad_gauge_flush_warning);
+    }
+  }
+  else if (nk < g_gauge_warn.nk)
+  {
+    return;  // a point deeper in a field is the meaningful one
+  }
+  g_gauge_warn.pending = true;
+  g_gauge_warn.panels = panels;
+  g_gauge_warn.rel_change = rel_change;
+  g_gauge_warn.t = t;
+  g_gauge_warn.na = na;
+  g_gauge_warn.nk = nk;
+}
+
+// Bounded (0..2) relative change between two successive refinements.
+static double ad_A_gauge_rel_change(const double A1[3],
+                                    const double dA1[3][3],
+                                    const double A2[3],
+                                    const double dA2[3][3])
+{
+  double err = 0.0, scale = 0.0;
+  for (int i = 0; i < 3; ++i)
+  {
+    err = std::max(err, std::fabs(A2[i] - A1[i]));
+    scale = std::max(scale, std::fabs(A2[i]));
+    scale = std::max(scale, std::fabs(A1[i]));
+    for (int j = 0; j < 3; ++j)
+    {
+      err = std::max(err, std::fabs(dA2[i][j] - dA1[i][j]));
+      scale = std::max(scale, std::fabs(dA2[i][j]));
+      scale = std::max(scale, std::fabs(dA1[i][j]));
+    }
+  }
+  return scale > 0.0 ? err / scale : 0.0;
+}
+
+static bool ad_any_magnetic_provider()
+{
+  for (ADProvider *p : ad_provider_list())
+  {
+    if (p && p->has_magnetic) return true;
+  }
+  return false;
+}
+
 static void ad_A_grad(const double r[3], double t,
                       double A[3], double dAdr[3][3])
 {
@@ -459,17 +553,35 @@ static void ad_A_grad(const double r[3], double t,
   }
   int panels = s.min_panels;
   ad_A_grad_rule(r, t, panels, A, dAdr);
-  if (ad_A_is_negligible(A, dAdr, s)) return;
+  // A zero from the coarsest rule is only believable when no provider can
+  // produce a magnetic field at all: a bump narrower than one panel is
+  // invisible to it, and returning zero there silently drops the canonical
+  // transform instead of resolving it.  With a magnetic provider present the
+  // loop continues; a genuinely field-free point still converges at the next
+  // level for one extra rule evaluation.
+  if (ad_A_is_negligible(A, dAdr, s) && !ad_any_magnetic_provider()) return;
   double A2[3], dA2[3][3];
+  double last_change = 0.0;
   while (panels < s.max_panels)
   {
     const int next = std::min(2 * panels, s.max_panels);
     ad_A_grad_rule(r, t, next, A2, dA2);
+    last_change = ad_A_gauge_rel_change(A, dAdr, A2, dA2);
     const bool converged = ad_A_converged(A, dAdr, A2, dA2, s);
     ad_A_copy(A, dAdr, A2, dA2);
     panels = next;
     if (converged) return;
   }
+  if (last_change <= 1e-2) return;
+  // The last doubling may still be moving only because a node happens to sit
+  // near the field; an odd panel count probes a genuinely different rule, so
+  // accept the result when the two agree.
+  {
+    double A3[3], dA3[3][3];
+    ad_A_grad_rule(r, t, panels + 1, A3, dA3);
+    if (ad_A_gauge_rel_change(A, dAdr, A3, dA3) <= 1e-3) return;
+  }
+  ad_gauge_note_unconverged(panels, last_change, A, dAdr, t);
 }
 
 static void ad_write_jacobian(ADController *c)

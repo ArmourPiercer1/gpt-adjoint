@@ -175,7 +175,7 @@ variables, which is how the Python driver forwards the settings):
 | --- | --- | --- | --- |
 | `gauge_panels` | `GPT_AD_GAUGE_PANELS` | `0` | force a fixed panel count; `0` = adaptive |
 | `gauge_min_panels` | `GPT_AD_GAUGE_MIN_PANELS` | `1` | first trial panel count |
-| `gauge_max_panels` | `GPT_AD_GAUGE_MAX_PANELS` | `64` | refinement cap |
+| `gauge_max_panels` | `GPT_AD_GAUGE_MAX_PANELS` | `256` | refinement cap |
 | `gauge_tol` | `GPT_AD_GAUGE_TOL` | `1e-11` | relative change accepted as converged |
 
 Measured convergence for the 4f relay (canonical gate residual):
@@ -186,7 +186,56 @@ Measured convergence for the 4f relay (canonical gate residual):
 
 The residual plateaus at `2.905e-6` from 8 panels on, which is the
 `accuracy(12,12)` time-stepping floor of that deck: adding panels no longer
-changes the answer.  `tests/run_gauge_quadrature_validation.py` pins the
+changes the answer.
+
+#### Operating envelope
+
+The panel count a case needs is set by the *distance-to-width ratio*
+`|r|/w` of its hardest element, not by the lattice length: about three panels
+per unit of `|r|/w`.  Measured with two lenses held at a fixed focal length
+and `sigma` shrunk (`accuracy(16,16)`; the transport itself is symplectic to
+`~1e-9` in every row):
+
+| `|r|/w` | residual, default cap | residual, converged rule | panels needed |
+| --- | --- | --- | --- |
+| 18 | 4.0e-10 | 4.0e-10 | 8 |
+| 90 | 1.6e-8 | 1.6e-8 | 32 |
+| 180 | 3.7e-8 | 3.7e-8 | 128 |
+| 900 | 1.2e-5 (fails) | 2.0e-9 | 512 |
+
+So the default cap certifies up to `|r|/w ~ 250`.  Beyond that the refinement
+stops at the cap while the estimate is still moving, and the controller says
+so on stderr:
+
+```
+AD warning: Poincare-gauge quadrature still changing at
+gauge_max_panels=256 (relative change 1.0e+00 at t=... |A|=... |dA/dr|=...);
+the canonical residual may be quadrature-limited.  Raise
+GPT_AD_GAUGE_MAX_PANELS or [numerics] gauge_max_panels and re-check.
+```
+
+It is emitted once per run, for the point with the largest `|dA/dr|` (the
+gate, the tangent path and the adjoint path all evaluate `A`, and a point
+where no field reaches has `|A|`, `|dA/dr|` at the round-off level, where the
+*ratio* of two refinements says nothing).  The warning is carried into
+`SymplecticReport.warnings` / `quadrature_ok`, so a script sees
+`"quadrature_ok": false` instead of a bare `ok: false`.  A warning does **not** by itself mean the transport is bad: it
+means the residual is no longer a trustworthy measure.  Lowering the cap on a
+deck that is fine at the default reproduces the warning (`cap64` on the 180
+row gives `7.0e-6` against `3.7e-8`), which is why the default is 256 rather
+than 64: the extra panels are only spent where the fields demand them.
+
+A zero from the coarsest rule is only trusted when the deck has no magnetic
+provider at all.  With a magnetic element present the refinement continues,
+because a bump narrower than one panel is invisible to the first rule and
+returning zero there would silently drop the canonical transform (the gate
+would then report the mechanical residual).  A genuinely field-free point
+still converges at the next level, for one extra rule evaluation.
+
+One limit remains: a field shorter than the integrator step is not resolved
+by GPT itself, so `dtmax` has to be smaller than `sigma/(beta c)` before any
+quadrature discussion is meaningful.
+  `tests/run_gauge_quadrature_validation.py` pins the
 gate result, the panel sweep and the agreement of the continuous-adjoint and
 reverse-perturbation gradients with a stock-GPT central difference.
 

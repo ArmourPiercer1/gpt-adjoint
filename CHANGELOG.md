@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.4.2
+
+* Made the Poincare-gauge quadrature state its own limits.  Refinement that
+  stops at `gauge_max_panels` while `A`/`dA/dr` are still changing now emits
+  one `AD warning:` on stderr (panel count, last relative change, `|A|`,
+  `|dA/dr|`) instead of returning silently; the Python side carries it into
+  `SymplecticReport.warnings` and the new `quadrature_ok` flag, so a script
+  can tell "the transport is not symplectic" from "the quadrature could not
+  resolve the field".  `gpt-ad check` prints the warning to stderr.
+* Raised the default `gauge_max_panels` from 64 to 256 (C++, `Config`, the
+  example TOML and the docs).  Measured envelope for a lens at a
+  distance/width ratio `|r|/w` with the transport itself symplectic to
+  `1e-9`: 18 -> `4.0e-10`, 90 -> `1.6e-8`, 180 -> `3.7e-8`, 900 ->
+  `1.2e-5` at the default cap but `2.0e-9` with 512 panels.  The 4f relay of
+  issue #1 still stops at 8 panels, so decks that are already resolved pay
+  nothing.
+* Added an odd-panel cross-check before the warning, so a doubling that is
+  only moving because a node sits near the field does not warn; the warning
+  is deferred to the end of the run and reports the point with the largest
+  `|dA/dr|`, so a field-free point cannot raise it.
+* A zero from the coarsest rule is now only trusted when no provider can
+  produce a magnetic field.  Previously a bump narrower than one panel could
+  read as exactly zero and drop the canonical transform (the gate then
+  reported the mechanical residual); now refinement continues and warns if
+  it cannot resolve the field.  Field-free points cost one extra rule
+  evaluation.
+* Extended `tests/run_gauge_quadrature_validation.py` with the envelope
+  cases: a 180 ratio certified at the default cap, a small cap reported as a
+  warning, and a 900 ratio failing at the default cap and passing at 512.
+* Documented the envelope, the warning text and the residual verification
+  procedure in `docs/design.md`; updated `docs/status.md`,
+  `docs/performance.md`, `docs/configuration.md` and the README.
+
 ## 0.4.1
 
 * Fixed the Poincare-gauge quadrature that builds the canonical momentum

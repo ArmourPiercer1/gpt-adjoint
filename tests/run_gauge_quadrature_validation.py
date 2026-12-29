@@ -167,6 +167,61 @@ def main() -> int:
     check("adaptive rule matches the 16-panel rule",
           relerr(default.relative, sweep[16]) < 1e-6,
           f"adaptive={default.relative:.6e} p16={sweep[16]:.6e}")
+    # ------------------------------------------------------------------
+    # 1b. Operating envelope: one lens whose distance/width ratio is large.
+    #     The adaptive rule must reach the converged residual by itself, and
+    #     when it cannot (a ratio beyond the panel cap) it must say so
+    #     instead of quietly reporting a quadrature artefact as a
+    #     non-symplectic transport.
+    # ------------------------------------------------------------------
+    def lens_pair(sigma: float) -> Path:
+        """Two lenses at fixed focal length; sigma sets the |r|/width ratio."""
+        amp = 0.266048543 * 5e-3 / sigma
+        path = WORK / f"lens_{sigma:.0e}.in"
+        path.write_text("\n".join([
+            "E0=300e3;",
+            "G=1+abs(qe)*E0/(me*c^2);",
+            "GB=sqrt(G*G-1);",
+            "accuracy(16,16);",
+            'setparticles("beam",1,me,qe,0);',
+            'setxdist("beam","d",0);',
+            'setydist("beam","d",0);',
+            'setzdist("beam","d",0);',
+            'setGBxdist("beam","d",1e-5*GB);',
+            'setGBydist("beam","d",0);',
+            'setGdist("beam","d",G);',
+            f'bzgauss("wcs","z",0.030,{amp:.10g},{sigma:.6g},9);',
+            f'bzgauss("wcs","z",0.090,{-amp:.10g},{sigma:.6g},9);',
+            "tout(5.1547171e-10);",
+            "",
+        ]))
+        return path
+
+    fine = check_symplectic(lens_pair(5e-4), WORK / "lens_d180_default",
+                            tol=1e-5, config=Config())
+    check("distant lens (|r|/width=180) is certified by the default cap",
+          fine.ok and fine.relative < 1e-6 and fine.quadrature_ok,
+          f"relative={fine.relative:.3e} warnings={fine.warnings}")
+    coarse_cap = check_symplectic(
+        lens_pair(5e-4), WORK / "lens_d180_cap64", tol=1e-5,
+        config=Config(gauge_max_panels=64))
+    check("a too-small panel cap is reported, not hidden",
+          not coarse_cap.quadrature_ok and bool(coarse_cap.warnings)
+          and coarse_cap.relative > fine.relative * 10.0,
+          f"cap64={coarse_cap.relative:.3e} default={fine.relative:.3e}")
+
+    hard = check_symplectic(lens_pair(1e-4), WORK / "lens_d900_default",
+                            tol=1e-5, config=Config())
+    capped = check_symplectic(lens_pair(1e-4), WORK / "lens_d900_cap512",
+                              tol=1e-5,
+                              config=Config(gauge_max_panels=512))
+    check("beyond the default cap the gate reports the quadrature limit",
+          not hard.quadrature_ok and bool(hard.warnings) and not hard.ok,
+          f"relative={hard.relative:.3e} ok={hard.ok}")
+    check("raising the cap resolves it",
+          capped.ok and capped.relative < 1e-6,
+          f"relative={capped.relative:.3e}")
+
     rows.append({
         "case": "4f_gate",
         "adaptive_relative": default.relative,

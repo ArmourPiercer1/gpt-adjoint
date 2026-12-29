@@ -42,10 +42,13 @@ DEFAULTS: dict[str, Any] = {
     },
     "numerics": {
         # Poincare-gauge quadrature used to build the canonical momentum.
-        # ``gauge_panels`` forces a fixed panel count (0 = adaptive).
+        # ``gauge_panels`` forces a fixed panel count (0 = adaptive).  The
+        # adaptive rule needs about 3 panels per (distance/field-width) ratio
+        # of the farthest element, so 256 covers |r|/width ~ 250; beyond that
+        # it warns instead of failing silently.
         "gauge_panels": 0,
         "gauge_min_panels": 1,
-        "gauge_max_panels": 64,
+        "gauge_max_panels": 256,
         "gauge_tol": 1e-11,
     },
     "selectors": {
@@ -68,7 +71,7 @@ class Config:
     final_record_only: bool = True
     gauge_panels: int = 0
     gauge_min_panels: int = 1
-    gauge_max_panels: int = 64
+    gauge_max_panels: int = 256
     gauge_tol: float = 1e-11
     default_selectors: list[str] = field(default_factory=list)
     source: str | None = None

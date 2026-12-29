@@ -109,6 +109,13 @@ solenoid gave `rel=0.78` from the mechanical map.
   `GPT_AD_GAUGE_MAX_PANELS`, and use `GPT_AD_GAUGE_PANELS=1` to confirm.  A
   reference case: a two-`bzgauss` 4f relay went from `4.10e-4` (single
   16-point panel) to `2.91e-6` (adaptive), which is its time-stepping floor.
+  Since 0.4.2 the controller warns on stderr when it hits the cap without
+  converging, and `SymplecticReport.quadrature_ok` turns false, so check that
+  flag before believing a "not symplectic" verdict.  Envelope with the
+  default cap of 256 panels: distance/width ratios up to ~250 are certified
+  (`|r|/w = 180` gives `3.7e-8`); at 900 the residual is `1.2e-5` (a false
+  rejection) until the cap is raised to 512, which gives `2.0e-9`.  The field
+  must also be resolved in time: keep `dtmax < width/(beta c)`.
 
 Measured on the quadrupole example:
 
