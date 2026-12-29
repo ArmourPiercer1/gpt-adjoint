@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.3
+
+* Replaced the uniform panel-doubling quadrature with an adaptive
+  Gauss-Kronrod 7/15 rule that carries a local error estimate.  Each interval
+  reports the error of all 12 components (`A` and `dA/dr`) from the embedded
+  7-point Gauss rule (QUADPACK `resasc` scaling, round-off floor), and the
+  worst interval is bisected until the summed estimate satisfies `gauge_tol`
+  or the interval cap is reached.  A smooth deck now costs about the same as
+  the old scheme's minimum, while a short field far from the particle costs
+  `O(log(|r|/w))` intervals instead of `O(|r|/w)` uniform panels.
+* Added a boundary-layer guard at `lambda=0`: a localized element whose gauge
+  origin is its field centre peaks at `lambda=0`, and a rule whose smallest
+  node lies outside a very narrow layer would return a small error estimate.
+  The guard compares the integrand scale at the rule's smallest node with the
+  origin and bisects the leftmost interval until a node is inside the layer.
+  An unresolved layer at the cap marks the run unconverged even when the
+  sampled estimate looks tiny.
+* `gauge_panels > 0` keeps the previous fixed composite 8-point
+  Gauss-Legendre rule for diagnostics and A/B comparisons.
+* Updated the envelope: the default cap of 256 intervals certifies
+  `|r|/w = 180` (11 intervals, residual `3.7e-8`) and `|r|/w = 900`
+  (13 intervals, `1.7e-9`, matching a fixed 1024-panel rule); a manual sweep
+  to `|r|/w = 3e5` used 32 intervals.  A cap set too small now warns and
+  reports `quadrature_ok=false`.
+* The warning now reads "did not converge within gauge_max_panels=... "
+  (estimated relative error), is emitted once per run at the point with the
+  largest `|dA/dr|`, and the relative-error filter no longer masks a missed
+  boundary layer by absolute size.
+* Extended `tests/run_gauge_quadrature_validation.py` for the new rule
+  (180 and 900 ratio certified at the default cap, the warning at a small
+  cap, recovery when it is raised, and agreement with a fixed 1024-panel
+  reference) and updated the configuration, design, status, performance,
+  README and skill documentation.
+
 ## 0.4.2
 
 * Made the Poincare-gauge quadrature state its own limits.  Refinement that

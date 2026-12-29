@@ -152,7 +152,8 @@ point a distance `d` away as a bump of width `w/d` in the integration
 variable `lambda`: `B(lambda r)` only samples the region `lambda <~ w/d`.
 The further the particle is from the element, the narrower the integrand.
 In a long lattice the fringe of the first element is easily `10-20 w` away,
-i.e. a bump `1/10 - 1/20` wide on `[0,1]`.
+i.e. a bump `1/10 - 1/20` wide on `[0,1]`; a short lens seen from far away
+can make the bump `10^-6` or narrower.
 
 A single fixed rule on `[0,1]` therefore under-resolves exactly the far
 elements, which is where a smooth-looking transport accumulates its
@@ -160,23 +161,47 @@ canonical-momentum error.  In the two-`bzgauss` 4f relay of issue #1 the old
 16-point single-panel rule left a gate residual of `4.10e-4` and rejected a
 transport whose actual (time-stepping) residual is `2.91e-6`.
 
-The rule is now composite: 8-point Gauss-Legendre on each of `n` equal
-panels of `[0,1]`, with `lambda_q = (panel + x_q/2 + 1/2)/n` and
-`w_q = w_q^0/(2n)`, and the panel count refined `1, 2, 4, ...` until both
-`A` and `dA/dr` change by less than `gauge_tol` between refinements (with
-small absolute floors so that an exactly zero field returns immediately).
-The same panel count is used by the gate and by both gradient paths, so the
-canonical momentum is consistent between them.
+The default rule is adaptive and carries its own error estimate.  Each
+interval uses a 15-point Gauss-Kronrod rule with the embedded 7-point Gauss
+rule; their difference, scaled with the standard QUADPACK `resasc` factor and
+floored at `50 eps * integral |f|`, estimates the error of all 12 components
+(the three components of `A` and the nine of `dA/dr`).  The interval with the
+largest error relative to the global scale is bisected until the summed
+estimate of both families satisfies
+
+    err <= gauge_tol * |value| + absolute floor
+
+in every component (floor `1e-18 T m` for `A`, `1e-15 T` for `dA/dr`), or
+the cap is reached.  The same rule is used by the gate and by both gradient
+paths, so the canonical momentum is consistent between them.
+
+Two safeguards keep the error estimate honest.  First, a localized element
+whose gauge origin is its field centre has its field peak at `lambda = 0`.
+When the particle is far away the layer is only `width/|r|` wide, so a rule
+whose smallest node lies outside the layer sees an apparently smooth zero and
+returns a small error.  The controller compares `|B(lambda) x (r - O)|` at
+the rule's smallest node with the value at the origin and bisects the
+leftmost interval until a node lies inside the layer (or the cap is reached).
+If the layer is still unresolved at the cap the run is marked unconverged
+even when the sampled estimate looks small.  Second, the sum over intervals
+is used as the global error bound, so cancellation between intervals cannot
+hide an error.
+
+`gauge_panels > 0` selects a fixed composite 8-point Gauss-Legendre rule
+with that many equal panels instead.  It is kept for diagnostics and A/B
+comparisons (the regression test uses `gauge_panels=1` to reproduce the
+pre-fix failure and sweeps 1..16 to show the fixed-rule convergence); the
+adaptive rule is the default for the gate and both gradient paths.
 
 Controls (`[numerics]` in `gpt-ad.toml`, or the equivalent environment
 variables, which is how the Python driver forwards the settings):
 
 | setting | environment | default | meaning |
 | --- | --- | --- | --- |
-| `gauge_panels` | `GPT_AD_GAUGE_PANELS` | `0` | force a fixed panel count; `0` = adaptive |
-| `gauge_min_panels` | `GPT_AD_GAUGE_MIN_PANELS` | `1` | first trial panel count |
-| `gauge_max_panels` | `GPT_AD_GAUGE_MAX_PANELS` | `256` | refinement cap |
-| `gauge_tol` | `GPT_AD_GAUGE_TOL` | `1e-11` | relative change accepted as converged |
+| `gauge_panels` | `GPT_AD_GAUGE_PANELS` | `0` | `0` = adaptive Gauss-Kronrod; `>0` = fixed composite Gauss-Legendre with that many panels |
+| `gauge_min_panels` | `GPT_AD_GAUGE_MIN_PANELS` | `1` | initial number of intervals for the adaptive rule |
+| `gauge_max_panels` | `GPT_AD_GAUGE_MAX_PANELS` | `256` | cap on intervals per integrand; the run warns if it is reached without convergence |
+| `gauge_tol` | `GPT_AD_GAUGE_TOL` | `1e-11` | relative error estimate accepted as converged |
 
 Measured convergence for the 4f relay (canonical gate residual):
 
@@ -186,58 +211,68 @@ Measured convergence for the 4f relay (canonical gate residual):
 
 The residual plateaus at `2.905e-6` from 8 panels on, which is the
 `accuracy(12,12)` time-stepping floor of that deck: adding panels no longer
-changes the answer.
+changes the answer.  The adaptive rule reaches the same plateau with 2-3
+intervals and its error estimate certifies it after 4 intervals (60 field
+evaluations).
 
 #### Operating envelope
 
-The panel count a case needs is set by the *distance-to-width ratio*
-`|r|/w` of its hardest element, not by the lattice length: about three panels
-per unit of `|r|/w`.  Measured with two lenses held at a fixed focal length
-and `sigma` shrunk (`accuracy(16,16)`; the transport itself is symplectic to
-`~1e-9` in every row):
+With the boundary-layer guard the number of intervals grows like
+`log2(|r|/w)` rather than `|r|/w`, so the cap is not a distance limit.  Two
+lenses held at a fixed focal length with `sigma` shrunk (`accuracy(16,16)`;
+the residual listed is the time-stepping residual left once the quadrature
+has converged):
 
-| `|r|/w` | residual, default cap | residual, converged rule | panels needed |
-| --- | --- | --- | --- |
-| 18 | 4.0e-10 | 4.0e-10 | 8 |
-| 90 | 1.6e-8 | 1.6e-8 | 32 |
-| 180 | 3.7e-8 | 3.7e-8 | 128 |
-| 900 | 1.2e-5 (fails) | 2.0e-9 | 512 |
+| `|r|/w` | gate residual | intervals used |
+| --- | --- | --- |
+| 18 | 4.0e-10 | 4 |
+| 90 | 1.6e-8 | 10 |
+| 180 | 3.7e-8 | 11 |
+| 900 | 1.7e-9 | 13 |
 
-So the default cap certifies up to `|r|/w ~ 250`.  Beyond that the refinement
-stops at the cap while the estimate is still moving, and the controller says
-so on stderr:
+The 900 row agrees with an independent fixed 1024-panel rule to all printed
+digits.  A manual sweep to `|r|/w = 3e5` was certified the same way with 32
+intervals and no warning.  (At those extreme ratios the GPT trajectory no
+longer samples the lens at `accuracy(16,16)`, so the gate residual collapses
+to round-off and only the canonical-transform accuracy is being exercised.)
+
+The error estimate is conservative: a deliberately small cap can warn even
+when the residual happens to sit at the time-stepping floor (for the 180 row,
+`gauge_max_panels=8` still gives `3.7e-8` but is not certified; 11 intervals
+are).  Conversely, a warning does **not** by itself mean the transport is
+bad; it means the residual is no longer a trustworthy measure.  When
+refinement reaches the cap without convergence the controller says so on
+stderr, once per run and at the point with the largest `|dA/dr|`:
 
 ```
-AD warning: Poincare-gauge quadrature still changing at
-gauge_max_panels=256 (relative change 1.0e+00 at t=... |A|=... |dA/dr|=...);
-the canonical residual may be quadrature-limited.  Raise
-GPT_AD_GAUGE_MAX_PANELS or [numerics] gauge_max_panels and re-check.
+AD warning: Poincare-gauge quadrature did not converge within
+gauge_max_panels=256 intervals (estimated relative error 1.0e+00 at t=...,
+|A|=... |dA/dr|=...); the canonical residual may be quadrature-limited.
+Raise GPT_AD_GAUGE_MAX_PANELS or [numerics] gauge_max_panels and re-check.
 ```
 
-It is emitted once per run, for the point with the largest `|dA/dr|` (the
-gate, the tangent path and the adjoint path all evaluate `A`, and a point
-where no field reaches has `|A|`, `|dA/dr|` at the round-off level, where the
-*ratio* of two refinements says nothing).  The warning is carried into
-`SymplecticReport.warnings` / `quadrature_ok`, so a script sees
-`"quadrature_ok": false` instead of a bare `ok: false`.  A warning does **not** by itself mean the transport is bad: it
-means the residual is no longer a trustworthy measure.  Lowering the cap on a
-deck that is fine at the default reproduces the warning (`cap64` on the 180
-row gives `7.0e-6` against `3.7e-8`), which is why the default is 256 rather
-than 64: the extra panels are only spent where the fields demand them.
+The warning is carried into `SymplecticReport.warnings` /
+`quadrature_ok`, so a script sees `"quadrature_ok": false` instead of a bare
+`ok: false`; `gpt-ad check` also prints it to stderr.  The gate, the tangent
+path and the adjoint path all evaluate `A`; the reported point is the
+unconverged call with the largest `|dA/dr|`.  A field-free point converges
+immediately or reports at the `eps` level (the error estimate has its own
+round-off floor) and is not warned about.
 
 A zero from the coarsest rule is only trusted when the deck has no magnetic
-provider at all.  With a magnetic element present the refinement continues,
-because a bump narrower than one panel is invisible to the first rule and
-returning zero there would silently drop the canonical transform (the gate
-would then report the mechanical residual).  A genuinely field-free point
-still converges at the next level, for one extra rule evaluation.
+provider at all.  With a magnetic element present refinement continues,
+because a bump narrower than one node spacing is invisible to the first rule
+and returning zero there would silently drop the canonical transform (the
+gate would then report the mechanical residual).
 
 One limit remains: a field shorter than the integrator step is not resolved
 by GPT itself, so `dtmax` has to be smaller than `sigma/(beta c)` before any
 quadrature discussion is meaningful.
-  `tests/run_gauge_quadrature_validation.py` pins the
-gate result, the panel sweep and the agreement of the continuous-adjoint and
-reverse-perturbation gradients with a stock-GPT central difference.
+`tests/run_gauge_quadrature_validation.py` pins the gate result, the
+fixed-panel sweep, the envelope cases (a certified 180 and 900 ratio, the
+warning at a deliberately small cap, agreement with a fixed 1024-panel rule)
+and the agreement of the continuous-adjoint and reverse-perturbation
+gradients with a stock-GPT central difference.
 
 ## 5. Element implementation
 

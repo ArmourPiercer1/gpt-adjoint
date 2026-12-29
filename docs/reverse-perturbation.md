@@ -151,8 +151,8 @@ Recommended production protocol:
    `spacecharge3Dtree`) before using the result in an optimization.
 
 Both the base run and the reverse run build the canonical momentum from the
-Poincare-gauge quadrature described in [design.md](design.md); its panel
-count is adaptive, so a long lattice with a distant element no longer biases
+Poincare-gauge quadrature described in [design.md](design.md); its adaptive
+rule carries a local error estimate, so a long lattice with a distant element no longer biases
 `K - K^T` in the costate transformation.  The settings
 (`[numerics] gauge_panels/gauge_min_panels/gauge_max_panels/gauge_tol`, or
 `GPT_AD_GAUGE_PANELS/GPT_AD_GAUGE_MIN_PANELS/GPT_AD_GAUGE_MAX_PANELS/`

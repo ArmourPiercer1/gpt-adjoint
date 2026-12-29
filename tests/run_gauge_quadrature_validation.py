@@ -11,9 +11,11 @@ away as a bump of width ``width/|d|`` in ``lambda``.  With a single fixed
 rule on ``[0,1]`` the fringe of a long lattice is under-resolved: in the
 two-``bzgauss`` 4f relay below the old 16-point rule left a canonical
 residual of 4.10e-4 and the gate rejected a transport that is physically
-symplectic to 2.9e-6 (the time-stepping floor).  The fix uses a composite
-Gauss-Legendre rule whose panel count is refined until ``A`` and ``dA/dr``
-stop changing.
+symplectic to 2.9e-6 (the time-stepping floor).  The fix uses an adaptive
+Gauss-Kronrod 7/15 rule: every interval carries a local error estimate for
+``A`` and ``dA/dr``, and the worst interval is bisected until the summed
+estimate is below the tolerance.  The fixed composite Gauss-Legendre rule is
+still available through ``gauge_panels`` for diagnostics and A/B comparisons.
 
 Run::
 
@@ -168,11 +170,11 @@ def main() -> int:
           relerr(default.relative, sweep[16]) < 1e-6,
           f"adaptive={default.relative:.6e} p16={sweep[16]:.6e}")
     # ------------------------------------------------------------------
-    # 1b. Operating envelope: one lens whose distance/width ratio is large.
-    #     The adaptive rule must reach the converged residual by itself, and
-    #     when it cannot (a ratio beyond the panel cap) it must say so
-    #     instead of quietly reporting a quadrature artefact as a
-    #     non-symplectic transport.
+    # 1b. Adaptive Gauss-Kronrod refinement.  A lens whose distance/width
+    #     ratio is large is certified by the default adaptive rule, and when
+    #     the panel cap is deliberately set too small the report says the
+    #     quadrature did not converge instead of quietly blaming the
+    #     transport for its own residual.
     # ------------------------------------------------------------------
     def lens_pair(sigma: float) -> Path:
         """Two lenses at fixed focal length; sigma sets the |r|/width ratio."""
@@ -199,28 +201,41 @@ def main() -> int:
 
     fine = check_symplectic(lens_pair(5e-4), WORK / "lens_d180_default",
                             tol=1e-5, config=Config())
-    check("distant lens (|r|/width=180) is certified by the default cap",
+    check("distant lens (|r|/width=180) is certified by the default rule",
           fine.ok and fine.relative < 1e-6 and fine.quadrature_ok,
           f"relative={fine.relative:.3e} warnings={fine.warnings}")
-    coarse_cap = check_symplectic(
-        lens_pair(5e-4), WORK / "lens_d180_cap64", tol=1e-5,
-        config=Config(gauge_max_panels=64))
+    small_cap = check_symplectic(
+        lens_pair(5e-4), WORK / "lens_d180_cap4", tol=1e-5,
+        config=Config(gauge_max_panels=4))
     check("a too-small panel cap is reported, not hidden",
-          not coarse_cap.quadrature_ok and bool(coarse_cap.warnings)
-          and coarse_cap.relative > fine.relative * 10.0,
-          f"cap64={coarse_cap.relative:.3e} default={fine.relative:.3e}")
+          not small_cap.quadrature_ok and bool(small_cap.warnings)
+          and small_cap.relative > fine.relative * 10.0,
+          f"cap4={small_cap.relative:.3e} default={fine.relative:.3e}")
 
     hard = check_symplectic(lens_pair(1e-4), WORK / "lens_d900_default",
                             tol=1e-5, config=Config())
-    capped = check_symplectic(lens_pair(1e-4), WORK / "lens_d900_cap512",
-                              tol=1e-5,
-                              config=Config(gauge_max_panels=512))
-    check("beyond the default cap the gate reports the quadrature limit",
-          not hard.quadrature_ok and bool(hard.warnings) and not hard.ok,
-          f"relative={hard.relative:.3e} ok={hard.ok}")
+    check("a 900 distance/width ratio is certified by the default rule",
+          hard.ok and hard.relative < 1e-6 and hard.quadrature_ok,
+          f"relative={hard.relative:.3e} warnings={hard.warnings}")
+    capped = check_symplectic(
+        lens_pair(1e-4), WORK / "lens_d900_cap4", tol=1e-5,
+        config=Config(gauge_max_panels=4))
+    check("the small-cap warning also fires at a ratio of 900",
+          not capped.quadrature_ok and bool(capped.warnings),
+          f"cap4={capped.relative:.3e} warnings={capped.warnings}")
+    resolved = check_symplectic(
+        lens_pair(1e-4), WORK / "lens_d900_cap64", tol=1e-5,
+        config=Config(gauge_max_panels=64))
     check("raising the cap resolves it",
-          capped.ok and capped.relative < 1e-6,
-          f"relative={capped.relative:.3e}")
+          resolved.ok and resolved.quadrature_ok
+          and resolved.relative < 1e-6,
+          f"relative={resolved.relative:.3e}")
+    reference = check_symplectic(
+        lens_pair(1e-4), WORK / "lens_d900_fixed1024", tol=1e-5,
+        config=Config(gauge_panels=1024))
+    check("the adaptive result agrees with the fixed 1024-panel reference",
+          reference.ok and relerr(hard.relative, reference.relative) < 1e-3,
+          f"adaptive={hard.relative:.3e} fixed1024={reference.relative:.3e}")
 
     rows.append({
         "case": "4f_gate",

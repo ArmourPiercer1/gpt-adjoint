@@ -415,11 +415,12 @@ the two-`bzgauss` 4f relay of the report, pins the canonical gate residual at
 the time-stepping floor (`2.9e-6`, passing `1e-5`), shows that a coarse fixed
 rule still fails, and checks four amplitude/width gradients of the continuous
 adjoint and of the reverse-perturbation path against stock-GPT central
-differences.  It also pins the operating envelope of the quadrature: a lens
-whose distance/width ratio is 180 is certified at the default panel cap, a
-deliberately small cap is reported as a warning instead of a silent failure,
-and raising the cap resolves a ratio of 900.  The quadrature panel count is
-adaptive and configurable; see
+differences.  It also pins the operating envelope of the adaptive
+Gauss-Kronrod rule: lenses at distance/width ratios of 180 and 900 are
+certified without a warning at the default cap, a deliberately small cap is
+reported through `quadrature_ok=false` / a stderr warning instead of a silent
+failure, and the adaptive result matches a fixed 1024-panel reference.  The
+quadrature is adaptive and configurable; see
 [docs/design.md](docs/design.md#poincare-gauge-quadrature).
 
 ## Build

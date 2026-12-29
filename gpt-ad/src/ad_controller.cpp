@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -268,11 +269,15 @@ static bool ad_load_seed(ADController *c)
 // The integrand is smooth in lambda, but it is *not* uniformly resolved by a
 // single fixed rule: a field localized on a scale sigma (a Gaussian lens, a
 // short solenoid) is seen from a point a distance |d| away as a bump of width
-// sigma/|d| in lambda.  A 16-point rule on [0,1] therefore under-resolves the
+// sigma/|d| in lambda.  A fixed uniform rule therefore under-resolves the
 // fringe region of a long lattice, which shows up as a spurious canonical
 // residual in the symplectic gate and as a biased K matrix in the reverse
-// perturbation pass.  Use a composite Gauss-Legendre rule on [0,1] and refine
-// the panel count until both A and dA/dr stop changing.
+// perturbation pass.  Two rules are provided:
+//   * adaptive mode (gauge_panels == 0): Gauss-Kronrod 7/15 with a local
+//     error estimate, bisecting the worst interval until the summed estimate
+//     is below gauge_tol or the panel cap is reached;
+//   * fixed mode (gauge_panels > 0): composite 8-point Gauss-Legendre on a
+//     fixed number of panels, kept for diagnostics and A/B comparisons.
 namespace {
 
 // 8-point Gauss-Legendre rule on [-1,1]; exact through degree 15, so a single
@@ -405,54 +410,14 @@ void ad_A_grad_rule(const double r[3], double t, int panels,
   }
 }
 
-bool ad_A_is_negligible(const double A[3], const double dAdr[3][3],
-                        const AdGaugeSettings &s)
-{
-  for (int i = 0; i < 3; ++i)
-  {
-    if (std::fabs(A[i]) > s.abs_floor_A) return false;
-    for (int j = 0; j < 3; ++j)
-      if (std::fabs(dAdr[i][j]) > s.abs_floor_B) return false;
-  }
-  return true;
-}
-
-bool ad_A_converged(const double A1[3], const double dA1[3][3],
-                    const double A2[3], const double dA2[3][3],
-                    const AdGaugeSettings &s)
-{
-  double scale_B = 0.0, err_B = 0.0, scale_A = 0.0, err_A = 0.0;
-  for (int i = 0; i < 3; ++i)
-  {
-    scale_A = std::max(scale_A, std::fabs(A2[i]));
-    err_A = std::max(err_A, std::fabs(A2[i] - A1[i]));
-    for (int j = 0; j < 3; ++j)
-    {
-      scale_B = std::max(scale_B, std::fabs(dA2[i][j]));
-      err_B = std::max(err_B, std::fabs(dA2[i][j] - dA1[i][j]));
-    }
-  }
-  return err_B <= s.tol * scale_B + s.abs_floor_B &&
-         err_A <= s.tol * scale_A + s.abs_floor_A;
-}
-
-void ad_A_copy(double dstA[3], double dstdA[3][3],
-               const double srcA[3], const double srcdA[3][3])
-{
-  for (int i = 0; i < 3; ++i)
-  {
-    dstA[i] = srcA[i];
-    for (int j = 0; j < 3; ++j) dstdA[i][j] = srcdA[i][j];
-  }
-}
-
 }  // namespace
 
-// Refinement stopped at the panel cap while the estimate was still moving:
-// the canonical residual is then limited by this quadrature rather than by
-// the transport.  A single run evaluates A at many points (gate, tangent
-// path, adjoint path); the call that matters is the one with the largest
-// field gradient, so keep the worst candidate and report it once at exit.
+// Refinement stopped at the panel cap while the error estimate was still
+// above gauge_tol: the canonical residual is then limited by this quadrature
+// rather than by the transport.  A single run evaluates A at many points
+// (gate, tangent path, adjoint path); the call that matters is the one with
+// the largest field gradient, so keep the worst candidate and report it once
+// at exit.
 struct AdGaugeWarn
 {
   bool pending = false;
@@ -469,11 +434,12 @@ static void ad_gauge_flush_warning()
 {
   if (!g_gauge_warn.pending) return;
   std::fprintf(stderr,
-               "AD warning: Poincare-gauge quadrature still changing at "
-               "gauge_max_panels=%d (relative change %.1e at t=%.6e, "
-               "|A|=%.2e, |dA/dr|=%.2e); the canonical residual may be "
-               "quadrature-limited.  Raise GPT_AD_GAUGE_MAX_PANELS or "
-               "[numerics] gauge_max_panels and re-check.\n",
+               "AD warning: Poincare-gauge quadrature did not converge "
+               "within gauge_max_panels=%d intervals (estimated relative "
+               "error %.1e at t=%.6e, |A|=%.2e, |dA/dr|=%.2e); the canonical "
+               "residual may be quadrature-limited.  Raise "
+               "GPT_AD_GAUGE_MAX_PANELS or [numerics] gauge_max_panels and "
+               "re-check.\n",
                g_gauge_warn.panels, g_gauge_warn.rel_change, g_gauge_warn.t,
                g_gauge_warn.na, g_gauge_warn.nk);
   std::fflush(stderr);
@@ -483,7 +449,11 @@ static void ad_gauge_note_unconverged(int panels, double rel_change,
                                       const double A[3],
                                       const double dAdr[3][3], double t)
 {
-  if (rel_change <= 1e-2) return;
+  // The error estimate has its own round-off floor (50 eps * |f|), so a
+  // field-free point either converges immediately or reports a relative
+  // error at the eps level.  Do not mask a missed layer by absolute size:
+  // the integral can be tiny while the rule has failed to see its peak.
+  if (!(rel_change > 1e-9)) return;
   double na = 0.0, nk = 0.0;
   for (int i = 0; i < 3; ++i)
   {
@@ -511,36 +481,375 @@ static void ad_gauge_note_unconverged(int panels, double rel_change,
   g_gauge_warn.nk = nk;
 }
 
-// Bounded (0..2) relative change between two successive refinements.
-static double ad_A_gauge_rel_change(const double A1[3],
-                                    const double dA1[3][3],
-                                    const double A2[3],
-                                    const double dA2[3][3])
+// ---------------------------------------------------------------------------
+// Adaptive Gauss-Kronrod 7/15 quadrature for the Poincare gauge.
+//
+// The 15-point Kronrod rule and the embedded 7-point Gauss rule give a local
+// error estimate for every component of (A, dA/dr) on each interval.  The
+// interval with the largest normalized error is bisected until the summed
+// estimate satisfies the tolerance or the panel cap is reached.  Unlike
+// uniform panel doubling, the work follows the structure of the integrand:
+// a short field seen from far away needs O(log(|r|/width)) intervals rather
+// than O(|r|/width) uniform panels.
+// ---------------------------------------------------------------------------
+namespace {
+
+// 15-point Kronrod nodes (positive half, index 7 is zero) and weights on
+// [-1,1].  The embedded 7-point Gauss rule uses nodes 1, 3, 5, 7.
+const double AD_GK15_X[8] = {
+  0.991455371120812639206854697526329,
+  0.949107912342758524526189684047851,
+  0.864864423359769072789712788640926,
+  0.741531185599394439863864773280788,
+  0.586087235467691130294144838258730,
+  0.405845151377397166906606412076961,
+  0.207784955007898467600689403773245,
+  0.000000000000000000000000000000000
+};
+const double AD_GK15_WK[8] = {
+  0.022935322010529224963732008058970,
+  0.063092092629978553290700663189204,
+  0.104790010322250183839876322541518,
+  0.140653259715525918745189590510238,
+  0.169004726639267902826583426598550,
+  0.190350578064785409913256402421014,
+  0.204432940075298892414161999234649,
+  0.209482141084727828012999174891714
+};
+const double AD_GK15_WG[4] = {
+  0.129484966168869693270611432679082,
+  0.279705391489276667901467771423780,
+  0.381830050505118944950369775488975,
+  0.417959183673469387755102040816327
+};
+
+// Integrated components: A[0..2], then dA/dr[i][j] at 3 + 3*i + j.
+enum { AD_GQ_DIM = 12 };
+
+struct AdGaugeIntegrand
 {
-  double err = 0.0, scale = 0.0;
-  for (int i = 0; i < 3; ++i)
-  {
-    err = std::max(err, std::fabs(A2[i] - A1[i]));
-    scale = std::max(scale, std::fabs(A2[i]));
-    scale = std::max(scale, std::fabs(A1[i]));
-    for (int j = 0; j < 3; ++j)
-    {
-      err = std::max(err, std::fabs(dA2[i][j] - dA1[i][j]));
-      scale = std::max(scale, std::fabs(dA2[i][j]));
-      scale = std::max(scale, std::fabs(dA1[i][j]));
-    }
-  }
-  return scale > 0.0 ? err / scale : 0.0;
+  const ADProvider *provider;
+  double dvec[3];    // particle position minus this element's gauge origin
+  double origin[3];  // the element's gauge origin
+};
+
+struct AdGaugePanel
+{
+  int g;                    // index into the integrand list
+  double a, b;              // interval in lambda
+  double v[AD_GQ_DIM];      // Kronrod estimate over [a,b]
+  double err[AD_GQ_DIM];    // estimated error over [a,b]
+  double gmin;              // |lambda (B x dvec)| at the smallest node
+};
+
+static void ad_gauge_pt(const AdGaugeIntegrand &g, double lam, double pt[3])
+{
+  for (int i = 0; i < 3; ++i) pt[i] = g.origin[i] + lam * g.dvec[i];
 }
 
-static bool ad_any_magnetic_provider()
+static void ad_gauge_bxd(const AdGaugeIntegrand &g, double t, double lam,
+                         double out[3])
 {
-  for (ADProvider *p : ad_provider_list())
-  {
-    if (p && p->has_magnetic) return true;
-  }
-  return false;
+  double pt[3];
+  ad_gauge_pt(g, lam, pt);
+  double E[3], B[3], dEdr[3][3], dBdr[3][3];
+  double dEdp[AD_MAX_LOCAL_PARAMS][3], dBdp[AD_MAX_LOCAL_PARAMS][3];
+  ad_eval_wcs_full(g.provider, pt, t, E, B, dEdr, dBdr, dEdp, dBdp);
+  ad_cross(B, g.dvec, out);
 }
+
+static void ad_gauge_eval(const AdGaugeIntegrand &g, double t, double lam,
+                          double out[AD_GQ_DIM])
+{
+  double pt[3];
+  ad_gauge_pt(g, lam, pt);
+  double E[3], B[3], dEdr[3][3], dBdr[3][3];
+  double dEdp[AD_MAX_LOCAL_PARAMS][3], dBdp[AD_MAX_LOCAL_PARAMS][3];
+  ad_eval_wcs_full(g.provider, pt, t, E, B, dEdr, dBdr, dEdp, dBdp);
+  double Bxd[3];
+  ad_cross(B, g.dvec, Bxd);
+  for (int i = 0; i < 3; ++i) out[i] = lam * Bxd[i];
+  for (int j = 0; j < 3; ++j)
+  {
+    const double dbcol[3] = {dBdr[0][j], dBdr[1][j], dBdr[2][j]};
+    double dbxd[3];
+    ad_cross(dbcol, g.dvec, dbxd);
+    double ej[3] = {0.0, 0.0, 0.0};
+    ej[j] = 1.0;
+    double Bxj[3];
+    ad_cross(B, ej, Bxj);
+    for (int i = 0; i < 3; ++i)
+      out[3 + 3 * i + j] = lam * (lam * dbxd[i] + Bxj[i]);
+  }
+}
+
+// Evaluate the Gauss-Kronrod pair on [a,b].  The error estimate follows the
+// QUADPACK qk15 scaling (resasc), with a round-off floor.
+static void ad_gauge_gk15(const AdGaugeIntegrand &g, double t,
+                          double a, double b, int gidx, AdGaugePanel *p)
+{
+  const double c = 0.5 * (a + b);
+  const double h = 0.5 * (b - a);
+  double fc[AD_GQ_DIM];
+  ad_gauge_eval(g, t, c, fc);
+  double f1[7][AD_GQ_DIM], f2[7][AD_GQ_DIM];
+  double resk[AD_GQ_DIM], resg[AD_GQ_DIM], resabs[AD_GQ_DIM];
+  for (int m = 0; m < AD_GQ_DIM; ++m)
+  {
+    resk[m] = AD_GK15_WK[7] * fc[m];
+    resg[m] = AD_GK15_WG[3] * fc[m];
+    resabs[m] = AD_GK15_WK[7] * std::fabs(fc[m]);
+  }
+  for (int k = 0; k < 7; ++k)
+  {
+    const double x = AD_GK15_X[k];
+    ad_gauge_eval(g, t, c - h * x, f1[k]);
+    ad_gauge_eval(g, t, c + h * x, f2[k]);
+    for (int m = 0; m < AD_GQ_DIM; ++m)
+    {
+      resk[m] += AD_GK15_WK[k] * (f1[k][m] + f2[k][m]);
+      resabs[m] += AD_GK15_WK[k] *
+          (std::fabs(f1[k][m]) + std::fabs(f2[k][m]));
+    }
+    if (k == 1)
+      for (int m = 0; m < AD_GQ_DIM; ++m)
+        resg[m] += AD_GK15_WG[0] * (f1[k][m] + f2[k][m]);
+    else if (k == 3)
+      for (int m = 0; m < AD_GQ_DIM; ++m)
+        resg[m] += AD_GK15_WG[1] * (f1[k][m] + f2[k][m]);
+    else if (k == 5)
+      for (int m = 0; m < AD_GQ_DIM; ++m)
+        resg[m] += AD_GK15_WG[2] * (f1[k][m] + f2[k][m]);
+  }
+  double resasc[AD_GQ_DIM];
+  for (int m = 0; m < AD_GQ_DIM; ++m)
+  {
+    const double mean = 0.5 * resk[m];
+    resasc[m] = AD_GK15_WK[7] * std::fabs(fc[m] - mean);
+    for (int k = 0; k < 7; ++k)
+      resasc[m] += AD_GK15_WK[k] *
+          (std::fabs(f1[k][m] - mean) + std::fabs(f2[k][m] - mean));
+  }
+  const double eps = std::numeric_limits<double>::epsilon();
+  for (int m = 0; m < AD_GQ_DIM; ++m)
+  {
+    double e = std::fabs(resk[m] - resg[m]);
+    if (resasc[m] != 0.0 && e != 0.0)
+      e = resasc[m] * std::min(1.0,
+                               std::pow(200.0 * e / resasc[m], 1.5));
+    e = std::max(e, 50.0 * eps * resabs[m]);
+    p->v[m] = resk[m] * h;
+    p->err[m] = e * h;
+  }
+  p->g = gidx;
+  p->a = a;
+  p->b = b;
+  p->gmin = std::max(std::fabs(f1[0][0]),
+                     std::max(std::fabs(f1[0][1]), std::fabs(f1[0][2])));
+}
+
+// Adaptive driver.  Returns true when the summed error estimate satisfies
+// gauge_tol.  On a false return the current best values are still stored in
+// A/dAdr and rel_err describes the state for the stderr warning.
+static bool ad_A_grad_adaptive(const double r[3], double t,
+                               double A[3], double dAdr[3][3],
+                               double *rel_err)
+{
+  const AdGaugeSettings &s = ad_gauge_settings();
+  double base[AD_GQ_DIM];
+  for (int m = 0; m < AD_GQ_DIM; ++m) base[m] = 0.0;
+  std::vector<AdGaugeIntegrand> integ;
+  for (ADProvider *pr : ad_provider_list())
+  {
+    if (!pr || !pr->has_magnetic) continue;
+    double Ap[3], dAp[3][3];
+    for (int i = 0; i < 3; ++i)
+    {
+      Ap[i] = 0.0;
+      for (int j = 0; j < 3; ++j) dAp[i][j] = 0.0;
+    }
+    if (pr->eval_A_grad_analytic(r, t, Ap, dAp))
+    {
+      for (int i = 0; i < 3; ++i)
+      {
+        base[i] += Ap[i];
+        for (int j = 0; j < 3; ++j)
+          base[3 + 3 * i + j] += dAp[i][j];
+      }
+      continue;
+    }
+    AdGaugeIntegrand g;
+    g.provider = pr;
+    for (int i = 0; i < 3; ++i)
+    {
+      g.origin[i] = pr->A_origin[i];
+      g.dvec[i] = r[i] - pr->A_origin[i];
+    }
+    if (g.dvec[0] * g.dvec[0] + g.dvec[1] * g.dvec[1] +
+        g.dvec[2] * g.dvec[2] <= 0.0)
+      continue;  // zero-length segment: this element contributes nothing
+    integ.push_back(g);
+  }
+  if (integ.empty())
+  {
+    for (int i = 0; i < 3; ++i)
+    {
+      A[i] = base[i];
+      for (int j = 0; j < 3; ++j) dAdr[i][j] = base[3 + 3 * i + j];
+    }
+    *rel_err = 0.0;
+    return true;
+  }
+
+  const int min_panels = std::max(1, s.min_panels);
+  const int max_panels = std::max(min_panels, s.max_panels);
+  std::vector<AdGaugePanel> panels;
+  panels.reserve((size_t)min_panels * integ.size() * 2 + 8);
+  for (int gi = 0; gi < (int)integ.size(); ++gi)
+  {
+    for (int k = 0; k < min_panels; ++k)
+    {
+      AdGaugePanel p;
+      ad_gauge_gk15(integ[gi], t, (double)k / min_panels,
+                    (double)(k + 1) / min_panels, gi, &p);
+      panels.push_back(p);
+    }
+  }
+
+  // Boundary-layer guard at lambda=0.  A localized element whose gauge
+  // origin is its field centre has its field peak at lambda=0; when the
+  // particle is far away the layer is only width/|dvec| wide.  A rule whose
+  // smallest node lies outside the layer sees an apparently smooth zero and
+  // returns a small error estimate, even though the integral is O(width^2)
+  // and can dominate the canonical momentum.  Bisect the leftmost interval
+  // until a node of the rule lies inside the layer (or the interval becomes
+  // negligible).  The check uses the field at the origin, which is one extra
+  // field evaluation per integrand.
+  bool layer_unresolved = false;
+  for (int gi = 0; gi < (int)integ.size(); ++gi)
+  {
+    double b0[3];
+    ad_gauge_bxd(integ[gi], t, 0.0, b0);
+    const double s0 = std::max(std::fabs(b0[0]),
+                               std::max(std::fabs(b0[1]),
+                                        std::fabs(b0[2])));
+    if (!(s0 > 0.0)) continue;
+    for (int iter = 0; iter < 64; ++iter)
+    {
+      int left = -1, count = 0;
+      for (int k = 0; k < (int)panels.size(); ++k)
+      {
+        if (panels[k].g != gi) continue;
+        ++count;
+        if (panels[k].a == 0.0) left = k;
+      }
+      if (left < 0) break;  // no interval starts at zero (should not happen)
+      const double b = panels[left].b;
+      const double lam_min = 0.5 * b * (1.0 - AD_GK15_X[0]);
+      if (panels[left].gmin >= 0.1 * lam_min * s0)
+        break;  // a node of the rule lies inside the layer
+      // The layer is still unresolved.  If there is no budget left (or the
+      // interval is at the double-precision floor) remember that the error
+      // estimate below is blind to the missing peak.
+      if (count >= max_panels || b <= 1e-13 || iter == 63)
+      {
+        layer_unresolved = true;
+        break;
+      }
+      AdGaugePanel p1, p2;
+      ad_gauge_gk15(integ[gi], t, 0.0, 0.5 * b, gi, &p1);
+      ad_gauge_gk15(integ[gi], t, 0.5 * b, b, gi, &p2);
+      panels[left] = p1;
+      panels.push_back(p2);
+    }
+  }
+
+  double v[AD_GQ_DIM];
+  double rel = 0.0;
+  bool converged = false;
+  for (;;)
+  {
+    double e[AD_GQ_DIM];
+    for (int m = 0; m < AD_GQ_DIM; ++m)
+    {
+      v[m] = base[m];
+      e[m] = 0.0;
+    }
+    for (size_t k = 0; k < panels.size(); ++k)
+    {
+      for (int m = 0; m < AD_GQ_DIM; ++m)
+      {
+        v[m] += panels[k].v[m];
+        e[m] += panels[k].err[m];
+      }
+    }
+    double scaleA = 0.0, scaleK = 0.0, errA = 0.0, errK = 0.0;
+    for (int i = 0; i < 3; ++i)
+    {
+      scaleA = std::max(scaleA, std::fabs(v[i]));
+      errA = std::max(errA, e[i]);
+      for (int j = 0; j < 3; ++j)
+      {
+        scaleK = std::max(scaleK, std::fabs(v[3 + 3 * i + j]));
+        errK = std::max(errK, e[3 + 3 * i + j]);
+      }
+    }
+    const double denA = s.tol * scaleA + s.abs_floor_A;
+    const double denK = s.tol * scaleK + s.abs_floor_B;
+    converged = errA <= denA && errK <= denK;
+    rel = 0.0;
+    if (scaleA > 0.0) rel = std::max(rel, errA / scaleA);
+    if (scaleK > 0.0) rel = std::max(rel, errK / scaleK);
+    if (converged) break;
+
+    int best = -1;
+    double best_score = 0.0;
+    for (size_t k = 0; k < panels.size(); ++k)
+    {
+      const int gi = panels[k].g;
+      int count = 0;
+      for (size_t q = 0; q < panels.size(); ++q)
+        if (panels[q].g == gi) ++count;
+      if (count >= max_panels) continue;
+      double score = 0.0;
+      for (int m = 0; m < AD_GQ_DIM; ++m)
+      {
+        const double den = (m < 3) ? denA : denK;
+        score = std::max(score, panels[k].err[m] / den);
+      }
+      if (score > best_score)
+      {
+        best_score = score;
+        best = (int)k;
+      }
+    }
+    if (best < 0) break;  // every integrand is at the panel cap
+    const AdGaugePanel p = panels[best];
+    AdGaugePanel p1, p2;
+    const double mid = 0.5 * (p.a + p.b);
+    ad_gauge_gk15(integ[p.g], t, p.a, mid, p.g, &p1);
+    ad_gauge_gk15(integ[p.g], t, mid, p.b, p.g, &p2);
+    panels[best] = p1;
+    panels.push_back(p2);
+  }
+  for (int i = 0; i < 3; ++i)
+  {
+    A[i] = v[i];
+    for (int j = 0; j < 3; ++j) dAdr[i][j] = v[3 + 3 * i + j];
+  }
+  if (layer_unresolved)
+  {
+    // The error estimate cannot see a peak that no node of the rule reached.
+    // Report a large relative error so the caller emits the warning even if
+    // the sampled values happen to be tiny.
+    rel = std::max(rel, 1.0);
+    converged = false;
+  }
+  *rel_err = rel;
+  return converged;
+}
+
+}  // namespace
 
 static void ad_A_grad(const double r[3], double t,
                       double A[3], double dAdr[3][3])
@@ -551,37 +860,9 @@ static void ad_A_grad(const double r[3], double t,
     ad_A_grad_rule(r, t, s.panels, A, dAdr);
     return;
   }
-  int panels = s.min_panels;
-  ad_A_grad_rule(r, t, panels, A, dAdr);
-  // A zero from the coarsest rule is only believable when no provider can
-  // produce a magnetic field at all: a bump narrower than one panel is
-  // invisible to it, and returning zero there silently drops the canonical
-  // transform instead of resolving it.  With a magnetic provider present the
-  // loop continues; a genuinely field-free point still converges at the next
-  // level for one extra rule evaluation.
-  if (ad_A_is_negligible(A, dAdr, s) && !ad_any_magnetic_provider()) return;
-  double A2[3], dA2[3][3];
-  double last_change = 0.0;
-  while (panels < s.max_panels)
-  {
-    const int next = std::min(2 * panels, s.max_panels);
-    ad_A_grad_rule(r, t, next, A2, dA2);
-    last_change = ad_A_gauge_rel_change(A, dAdr, A2, dA2);
-    const bool converged = ad_A_converged(A, dAdr, A2, dA2, s);
-    ad_A_copy(A, dAdr, A2, dA2);
-    panels = next;
-    if (converged) return;
-  }
-  if (last_change <= 1e-2) return;
-  // The last doubling may still be moving only because a node happens to sit
-  // near the field; an odd panel count probes a genuinely different rule, so
-  // accept the result when the two agree.
-  {
-    double A3[3], dA3[3][3];
-    ad_A_grad_rule(r, t, panels + 1, A3, dA3);
-    if (ad_A_gauge_rel_change(A, dAdr, A3, dA3) <= 1e-3) return;
-  }
-  ad_gauge_note_unconverged(panels, last_change, A, dAdr, t);
+  double rel = 0.0;
+  if (!ad_A_grad_adaptive(r, t, A, dAdr, &rel))
+    ad_gauge_note_unconverged(s.max_panels, rel, A, dAdr, t);
 }
 
 static void ad_write_jacobian(ADController *c)

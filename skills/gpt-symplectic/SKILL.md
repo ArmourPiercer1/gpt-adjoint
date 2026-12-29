@@ -103,19 +103,23 @@ solenoid gave `rel=0.78` from the mechanical map.
   needs `A(r) = int_0^1 lambda B(lambda r) x r dlambda`.  A localized field
   seen from a distance `d` is a bump of width `width/d` in `lambda`, so a
   fixed rule under-resolves a lens that is many widths away and inflates the
-  residual without any accuracy problem in GPT itself.  Since 0.4.1 the rule
-  refines its panel count automatically; if a residual still looks like a
-  quadrature artefact, tighten `GPT_AD_GAUGE_TOL` or raise
-  `GPT_AD_GAUGE_MAX_PANELS`, and use `GPT_AD_GAUGE_PANELS=1` to confirm.  A
-  reference case: a two-`bzgauss` 4f relay went from `4.10e-4` (single
-  16-point panel) to `2.91e-6` (adaptive), which is its time-stepping floor.
-  Since 0.4.2 the controller warns on stderr when it hits the cap without
-  converging, and `SymplecticReport.quadrature_ok` turns false, so check that
-  flag before believing a "not symplectic" verdict.  Envelope with the
-  default cap of 256 panels: distance/width ratios up to ~250 are certified
-  (`|r|/w = 180` gives `3.7e-8`); at 900 the residual is `1.2e-5` (a false
-  rejection) until the cap is raised to 512, which gives `2.0e-9`.  The field
-  must also be resolved in time: keep `dtmax < width/(beta c)`.
+  residual without any accuracy problem in GPT itself.  Since 0.4.3 the
+  default is an adaptive Gauss-Kronrod 7/15 rule with a local error estimate:
+  only the interval with the worst estimated error is bisected, and a
+  boundary-layer guard makes sure the peak of a very short lens at `lambda=0`
+  cannot fall between nodes.  If a residual still looks like a quadrature
+  artefact, tighten `GPT_AD_GAUGE_TOL` or raise `GPT_AD_GAUGE_MAX_PANELS`, and
+  use `GPT_AD_GAUGE_PANELS=1` to confirm.  A reference case: a two-`bzgauss`
+  4f relay went from `4.10e-4` (single 16-point panel) to `2.91e-6`
+  (adaptive), which is its time-stepping floor.  The controller warns on
+  stderr when the cap is reached without convergence, and
+  `SymplecticReport.quadrature_ok` turns false, so check that flag before
+  believing a "not symplectic" verdict.  With the default cap of 256 intervals
+  both `|r|/w = 180` and `|r|/w = 900` are certified without a warning
+  (`3.7e-8` and `1.7e-9`, the latter matching a fixed 1024-panel rule); the
+  interval count grows like `log(|r|/w)` (a manual check at `3e5` used 32
+  intervals).  The field must also be resolved in time: keep
+  `dtmax < width/(beta c)`.
 
 Measured on the quadrupole example:
 

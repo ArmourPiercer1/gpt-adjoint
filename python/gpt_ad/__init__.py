@@ -1,6 +1,6 @@
 """GPT-based continuous-adjoint/reverse-perturbation gradients and symplecticity checks."""
 
-__version__ = "0.4.2"
+__version__ = "0.4.3"
 
 from .api import (
     AdjointResult, ForwardResult, GptRunError, check_symplectic, gradient,

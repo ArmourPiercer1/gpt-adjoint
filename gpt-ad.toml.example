@@ -22,15 +22,18 @@ final_record_only = true             # Python driver reads only the last frame
 
 [numerics]
 # Poincare-gauge quadrature A(r) = int_0^1 lambda B(lambda r) x r dlambda.
-# The rule is composite Gauss-Legendre with 8 nodes per panel and refines the
-# panel count until A and dA/dr stop changing.  A field localized on a small
-# scale far from the particle (long lattices, strong lenses) needs more
-# panels; a fixed single panel under-resolves it and pollutes the canonical
-# momentum.  See docs/design.md ("Poincare-gauge quadrature").
-gauge_panels = 0                     # >0 forces a fixed panel count, 0=adaptive
-gauge_min_panels = 1                 # adaptive rule starts here
-gauge_max_panels = 256               # refinement cap (warns if hit)
-gauge_tol = 1e-11                    # relative change accepted as converged
+# The default rule is adaptive Gauss-Kronrod 7/15: each interval carries a
+# local error estimate and the worst interval is bisected until the summed
+# estimate is below gauge_tol.  A field localized on a small scale far from
+# the particle (long lattices, strong lenses) is resolved in O(log(|r|/w))
+# intervals; a fixed single panel under-resolves it and pollutes the
+# canonical momentum.  If the cap is reached without convergence the run
+# warns on stderr and the report sets quadrature_ok=false.  See
+# docs/design.md ("Poincare-gauge quadrature").
+gauge_panels = 0                     # 0=adaptive Gauss-Kronrod; >0=fixed Gauss-Legendre with that many panels
+gauge_min_panels = 1                 # initial intervals for the adaptive rule
+gauge_max_panels = 256               # interval cap per integrand (warns if hit)
+gauge_tol = 1e-11                    # relative error estimate accepted as converged
 
 [selectors]
 # Leave empty to differentiate every differentiable parameter of every

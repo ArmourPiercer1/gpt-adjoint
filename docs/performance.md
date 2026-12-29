@@ -109,19 +109,20 @@ and compilation changed.
   [status.md](status.md).
 * The dense trajectory is still required by the C++ adjoint.  Checkpointing
   or streaming is future work.
-* The Poincare-gauge quadrature (0.4.1) costs 8 field evaluations per panel
-  and stops as soon as `A` and `dA/dr` stop changing, so a transport whose
-  lenses are well resolved pays about what the old fixed 16-point rule cost
-  (one panel = 8 evaluations) and only a long lattice with a distant element
-  pays for more panels.  The cap was raised from 64 to 256 panels in 0.4.2
-  because the cost is only paid where refinement is actually needed: the 4f
-  relay still stops at 8 panels, and the only extra work on a normal deck is
-  the odd-panel cross-check that runs when the cap is reached (one extra
-  rule evaluation, no measurable change in the suite timings).  Pure-electric decks skip the loop entirely because
-  no provider reports a magnetic field.  The `spacecharge3Dtree` reverse
-  baseline (`tests/run_reverse_tree_study.py --only baseline`) ran in 1.36 s
-  after the change against the ~1.4 s recorded before it, i.e. the difference
-  is inside the run-to-run scatter.
+* The Poincare-gauge quadrature (0.4.3) is an adaptive Gauss-Kronrod 7/15
+  rule: 15 field evaluations per interval, carrying a local error estimate for
+  `A` and `dA/dr`, with only the worst interval bisected.  A smooth, well
+  resolved deck converges in one or a few intervals, so the typical cost is
+  about the same as the 24 evaluations the previous uniform-doubling rule
+  needed at its minimum; a short field far from the particle then costs
+  `O(log(|r|/w))` intervals instead of `O(|r|/w)` uniform panels.  The 4f
+  relay of issue #1 is certified at 4 intervals (60 evaluations) and a
+  distance/width ratio of 900 at 13 intervals.  The per-integrand boundary
+  probe costs one extra field evaluation.  Pure-electric decks skip the
+  quadrature entirely because no provider reports a magnetic field.  The
+  `spacecharge3Dtree` reverse baseline
+  (`tests/run_reverse_tree_study.py --only baseline`) runs in ~0.9-1.0 s
+  after the change, the same as the ~0.9-1.0 s recorded for 0.4.1/0.4.2.
 
 ## Practical guidance
 

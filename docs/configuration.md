@@ -29,10 +29,10 @@ See [gpt-ad.toml.example](../gpt-ad.toml.example) for a documented template.
 | `features.field_maps` | `false` | enable the experimental `map2D_B/E`, `map3D_B/E` paths |
 | `features.rf` | `false` | enable the experimental analytic RF elements |
 | `adjoint.final_record_only` | `true` | Python reads only the last trajectory record for the terminal seed |
-| `numerics.gauge_panels` | `0` | Poincare-gauge quadrature: `0` = adaptive panel count, `>0` forces that many panels |
-| `numerics.gauge_min_panels` | `1` | first panel count tried by the adaptive rule |
-| `numerics.gauge_max_panels` | `256` | refinement cap; the gate warns when it is reached without convergence |
-| `numerics.gauge_tol` | `1e-11` | relative change of `A`/`dA/dr` accepted as converged |
+| `numerics.gauge_panels` | `0` | Poincare-gauge quadrature: `0` = adaptive Gauss-Kronrod 7/15; `>0` = fixed composite Gauss-Legendre with that many panels (diagnostics) |
+| `numerics.gauge_min_panels` | `1` | initial number of intervals for the adaptive rule |
+| `numerics.gauge_max_panels` | `256` | interval cap per integrand; the run warns and sets `quadrature_ok=false` if it is reached without convergence |
+| `numerics.gauge_tol` | `1e-11` | relative error estimate of `A`/`dA/dr` accepted as converged |
 | `selectors.parameters` | `[]` | default selector list; empty means all differentiable parameters |
 
 Environment overrides:
